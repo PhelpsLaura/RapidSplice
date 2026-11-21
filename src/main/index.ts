@@ -2,6 +2,12 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { registerIpcHandlers } from './ipc'
+
+function isWebUrl(url: string): boolean {
+  const protocol = URL.parse(url)?.protocol
+  return protocol === 'http:' || protocol === 'https:'
+}
 
 function createWindow(): void {
   // Create the browser window.
@@ -21,9 +27,17 @@ function createWindow(): void {
     mainWindow.show()
   })
 
+  // Only web links go to the browser. Other schemes (file:, smb:, custom
+  // protocol handlers) could launch apps or open network connections.
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (isWebUrl(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+
+  // The app is a single page. Blocking navigation means no other page can
+  // ever load in this window and get `window.api`.
+  mainWindow.webContents.on('will-navigate', (event) => {
+    event.preventDefault()
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -48,6 +62,10 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  // Register once, before any window exists; registering inside createWindow()
+  // would throw when macOS re-creates the window on `activate`.
+  registerIpcHandlers()
 
   createWindow()
 

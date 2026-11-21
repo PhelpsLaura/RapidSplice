@@ -1,7 +1,34 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { ElectronAPI, ExportProgress } from '../shared/types'
+import { IPC, type InvokeArgs, type InvokeMethod, type InvokeResult } from '../shared/ipc'
 
-// Custom APIs for renderer; filled in subtask 2
-const api = {}
+// Calls main on the method's channel. The result type is trusted here, without
+// a runtime check; main's handlers are type-checked against the same types.
+function invoke<M extends InvokeMethod>(
+  method: M,
+  ...args: InvokeArgs<M>
+): Promise<InvokeResult<M>> {
+  return ipcRenderer.invoke(IPC[method], ...args)
+}
+
+const api: ElectronAPI = {
+  openFile: () => invoke('openFile'),
+  saveFile: () => invoke('saveFile'),
+  checkFfmpeg: () => invoke('checkFfmpeg'),
+  getThumbnail: (sourceFile, time) => invoke('getThumbnail', sourceFile, time),
+  exportVideo: (job) => invoke('exportVideo', job),
+  cancelExport: () => invoke('cancelExport'),
+  onExportProgress: (cb) => {
+    // Wrap the callback so the IpcRendererEvent never reaches the renderer
+    const listener = (_event: IpcRendererEvent, progress: ExportProgress): void => cb(progress)
+    ipcRenderer.on(IPC.exportProgress, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.exportProgress, listener)
+    }
+  },
+  showInFolder: (path) => invoke('showInFolder', path),
+  platform: process.platform
+}
 
 // The window is sandboxed with context isolation on, so `window.api` is the
 // renderer's only way to reach the main process.

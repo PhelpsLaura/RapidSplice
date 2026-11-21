@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeAll } from 'vitest'
+import type { AbsolutePath, ClipId, ElectronAPI, ExportJob, ExportProgress } from '../shared/types'
+import { IPC } from '../shared/ipc'
+
+// Holds the object the preload passes to contextBridge. Stored by a plain
+// function, not read from mock.calls, since Vitest clears calls before each test.
+const exposed = vi.hoisted(() => ({ api: null as ElectronAPI | null }))
+
+const ipcRenderer = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  on: vi.fn(),
+  removeListener: vi.fn()
+}))
+
+vi.mock('electron', () => ({
+  contextBridge: {
+    exposeInMainWorld: (_key: string, value: ElectronAPI) => {
+      exposed.api = value
+    }
+  },
+  ipcRenderer
+}))
+
+function getApi(): ElectronAPI {
+  if (!exposed.api) throw new Error('preload did not expose an api')
+  return exposed.api
+}
+
+describe('preload', () => {
+  beforeAll(async () => {
+    await import('./index')
+  })
+
+  it('exposes exactly the ElectronAPI methods plus platform', () => {
+    expect(Object.keys(getApi()).sort()).toEqual(
+      [
+        'cancelExport',
+        'checkFfmpeg',
+        'exportVideo',
+        'getThumbnail',
+        'onExportProgress',
+        'openFile',
+        'platform',
+        'saveFile',
+        'showInFolder'
+      ].sort()
+    )
+  })
+
+  it('invokes the right channel with the right arguments', async () => {
+    const api = getApi()
+    const input = '/in.mp4' as AbsolutePath
+    const output = '/out.mp4' as AbsolutePath
+    const job: ExportJob = {
+      clips: [{ id: 'a' as ClipId, sourceFile: input, startTime: 0, endTime: 1 }],
+      outputPath: output
+    }
+
+    await api.openFile()
+    await api.saveFile()
+    await api.checkFfmpeg()
+    await api.getThumbnail(input, 2.5)
+    await api.exportVideo(job)
+    await api.cancelExport()
+    await api.showInFolder(output)
+
+    expect(ipcRenderer.invoke.mock.calls).toEqual([
+      [IPC.openFile],
+      [IPC.saveFile],
+      [IPC.checkFfmpeg],
+      [IPC.getThumbnail, input, 2.5],
+      [IPC.exportVideo, job],
+      [IPC.cancelExport],
+      [IPC.showInFolder, output]
+    ])
+  })
+
+  it('passes only the progress payload to onExportProgress callbacks', () => {
+    const cb = vi.fn()
+    getApi().onExportProgress(cb)
+
+    expect(ipcRenderer.on).toHaveBeenCalledTimes(1)
+    const [channel, listener] = ipcRenderer.on.mock.calls[0]
+    expect(channel).toBe(IPC.exportProgress)
+
+    const progress: ExportProgress = { phase: 'trimming', clipIndex: 1 }
+    listener({ sender: {} }, progress)
+
+    expect(cb).toHaveBeenCalledTimes(1)
+    expect(cb).toHaveBeenCalledWith(progress)
+  })
+
+  it('unsubscribe removes the same listener it registered', () => {
+    const unsubscribe = getApi().onExportProgress(vi.fn())
+    const listener = ipcRenderer.on.mock.calls[0][1]
+
+    unsubscribe()
+
+    expect(ipcRenderer.removeListener).toHaveBeenCalledTimes(1)
+    expect(ipcRenderer.removeListener).toHaveBeenCalledWith(IPC.exportProgress, listener)
+  })
+
+  it('exposes process.platform', () => {
+    expect(getApi().platform).toBe(process.platform)
+  })
+})
