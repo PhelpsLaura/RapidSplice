@@ -5,6 +5,7 @@ out
 .eslintcache
 *.log*
 specs/
+mockup/
 wireframe/
 .claude/
 prompt.md
