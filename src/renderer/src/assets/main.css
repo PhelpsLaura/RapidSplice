@@ -1,0 +1,199 @@
+:root {
+  /* Palette */
+  --dusk-blue: #485696;
+  --alabaster-grey: #e7e7e7;
+  --apricot-cream: #f9c784;
+  --pumpkin-spice: #fc7a1e;
+  --dark-amaranth: #7b0828;
+
+  /* Derived */
+  --dusk-blue-dark: #2a3361;
+  --dusk-blue-deeper: #222a52;
+  --dusk-blue-tint: #e6e9f4;
+  --dusk-blue-ink: #1f2540;
+  --apricot-tint: #fdf1de;
+  --amaranth-tint: #f6e3e8;
+  --muted-blue-grey: #b9bfdb;
+  --placeholder-blue: #6e79ad;
+  --video-black: #111111;
+
+  /* Roles (names from the mockup) */
+  --bg: var(--alabaster-grey);
+  --surface: #f7f7f7;
+  --border: #cfcfd6;
+  --text: var(--dusk-blue-ink);
+  --text-muted: #6b7088;
+  --placeholder-bg: #dfe1e8;
+  --card-bg: #f1f1f4;
+  --accent: var(--dusk-blue);
+  --cta: var(--dusk-blue);
+  --cta-text: #fff;
+  --danger: var(--dark-amaranth);
+  --on-danger: #fff;
+
+  /* Modal colors the mockup writes inline */
+  --backdrop: rgba(21, 25, 43, 0.6);
+  --modal-shadow: rgba(21, 25, 43, 0.4);
+  --install-border: rgba(72, 86, 150, 0.35);
+  /* --text-muted is 4.0:1 on the install box's tint, below WCAG AA; this is 5.0:1 */
+  --install-note-text: #5c6178;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ── Buttons ── */
+.btn {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: default;
+  white-space: nowrap;
+}
+.btn-primary {
+  background: var(--cta);
+  color: var(--cta-text);
+  border-color: var(--cta);
+  font-weight: 600;
+}
+.btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+/* Replaces Chromium's default ring, which takes the OS accent color */
+.btn:focus-visible {
+  outline: 2px solid var(--dusk-blue-dark);
+  outline-offset: 2px;
+}
+
+/* ── Modal ── */
+/* Fixed, not absolute as in the mockup: there is no full-height app container yet */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.modal {
+  width: 420px;
+  /* In a small window, scroll inside the modal rather than clip Check again */
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px var(--modal-shadow);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.modal p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.modal code {
+  font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+  font-size: 12px;
+  color: var(--text);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.modal-actions .btn {
+  padding: 7px 16px;
+  font-size: 13px;
+}
+.modal-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+.modal-icon.error {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* ── Status check list (found / not found per binary) and install box ── */
+.status-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.status-check-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.status-check-missing,
+.status-check-found {
+  font-weight: 600;
+  width: 14px;
+  text-align: center;
+}
+.status-check-missing {
+  color: var(--danger);
+}
+.status-check-found {
+  color: var(--accent);
+}
+.install-box {
+  background: var(--dusk-blue-tint);
+  border: 1px solid var(--install-border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.install-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+.install-cmd {
+  font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+  font-size: 13px;
+  color: var(--text);
+}
+.install-note {
+  font-size: 11px;
+  color: var(--install-note-text);
+}

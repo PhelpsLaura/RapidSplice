@@ -1,6 +1,7 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { ExportProgress } from '../shared/types'
 import { IPC, type InvokeMethod, type InvokeResult } from '../shared/ipc'
+import { checkFfmpeg } from './ffmpeg'
 
 // One handler per invoke method; a missing handler or a wrong result type
 // fails to compile. `args` is `unknown[]` because ipcMain.handle types it as
@@ -15,8 +16,8 @@ type Handlers = {
   ) => InvokeResult<M> | Promise<InvokeResult<M>>
 }
 
-// Stubs for now. Later subtasks replace each one with real logic; inputs are
-// ignored until then.
+// Apart from checkFfmpeg, stubs for now. Later subtasks replace each one with
+// real logic; inputs are ignored until then.
 const handlers: Handlers = {
   // Subtask 4
   openFile: () => null,
@@ -24,11 +25,7 @@ const handlers: Handlers = {
   // Subtask 8
   saveFile: () => null,
 
-  // Subtask 3
-  checkFfmpeg: () => ({
-    ffmpeg: { found: true, version: 'stub' },
-    ffprobe: true
-  }),
+  checkFfmpeg: () => checkFfmpeg(),
 
   // Subtask 6
   getThumbnail: () => null,
