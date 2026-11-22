@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CHECK_TIMEOUT_MS, checkFfmpeg, parseFfmpegVersion } from './ffmpeg'
+import { CHECK_TIMEOUT_MS, checkFfmpeg, parseFfmpegVersion, withMacInstallDirs } from './ffmpeg'
 import { runProcess, type ProcessOutcome, type RunningProcess } from './runProcess'
 
 vi.mock('./runProcess')
@@ -93,5 +93,25 @@ describe('parseFfmpegVersion', () => {
   it("returns 'unknown' for an unrecognized line", () => {
     expect(parseFfmpegVersion('something else entirely')).toBe('unknown')
     expect(parseFfmpegVersion('')).toBe('unknown')
+  })
+})
+
+describe('withMacInstallDirs', () => {
+  it("appends the install folders to launchd's PATH", () => {
+    expect(withMacInstallDirs('/usr/bin:/bin:/usr/sbin:/sbin')).toBe(
+      '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin'
+    )
+  })
+
+  it('keeps folders already on PATH where they are', () => {
+    expect(withMacInstallDirs('/usr/local/bin:/usr/bin:/opt/homebrew/bin')).toBe(
+      '/usr/local/bin:/usr/bin:/opt/homebrew/bin:/opt/local/bin'
+    )
+  })
+
+  it('handles a missing or empty PATH', () => {
+    const all = '/opt/homebrew/bin:/usr/local/bin:/opt/local/bin'
+    expect(withMacInstallDirs(undefined)).toBe(all)
+    expect(withMacInstallDirs('')).toBe(all)
   })
 })

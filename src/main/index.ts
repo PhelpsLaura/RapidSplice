@@ -4,6 +4,15 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpcHandlers } from './ipc'
 import { killAllProcesses } from './runProcess'
+import { withMacInstallDirs } from './ffmpeg'
+
+// A packaged app launched from Finder or the Dock doesn't get the shell's PATH,
+// so a Homebrew ffmpeg wouldn't be found. Every spawn reads process.env.PATH.
+// Not in dev: `npm run dev` runs from a terminal, and the manual check of the
+// "ffmpeg not found" modal starts the app with a PATH that leaves ffmpeg out.
+if (process.platform === 'darwin' && app.isPackaged) {
+  process.env['PATH'] = withMacInstallDirs(process.env['PATH'])
+}
 
 function isWebUrl(url: string): boolean {
   const protocol = URL.parse(url)?.protocol
@@ -91,6 +100,16 @@ app.on('window-all-closed', () => {
 // `will-quit`; killing twice is harmless.
 app.on('will-quit', killAllProcesses)
 process.on('exit', killAllProcesses)
+
+// Each child runs in its own process group, so Ctrl+C in `npm run dev` (or a
+// SIGTERM) never reaches it, and Node's default for these signals exits
+// without emitting `exit`. Kill first, in case quitting is held up.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    killAllProcesses()
+    app.quit()
+  })
+}
 
 // In this file you can include the rest of your app's specific main process
 // code. You can also put them in separate files and require them here.

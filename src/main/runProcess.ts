@@ -27,6 +27,7 @@ const TASKKILL = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 't
 
 // How a process ended. `done` resolves with one of these and never rejects:
 // a missing binary or a non-zero exit is an expected result, not an exception.
+// The stop outcomes kill the tree if the process is still running.
 export type ProcessOutcome =
   | {
       kind: 'exited'
@@ -36,10 +37,10 @@ export type ProcessOutcome =
       stderr: string
     }
   | { kind: 'failed-to-start'; error: NodeJS.ErrnoException } // e.g. ENOENT when the binary isn't on PATH
-  | { kind: 'output-too-large' } // stdout passed STDOUT_MAX_BYTES; the tree was killed
-  | { kind: 'output-error'; error: Error } // reading stdout or stderr failed; the tree was killed
-  | { kind: 'timed-out' } // ran past options.timeoutMs; the tree was killed
-  | { kind: 'cancelled' } // kill() was called or options.signal aborted; the tree was killed
+  | { kind: 'output-too-large' } // stdout passed STDOUT_MAX_BYTES
+  | { kind: 'output-error'; error: Error } // reading stdout or stderr failed
+  | { kind: 'timed-out' } // ran past options.timeoutMs
+  | { kind: 'cancelled' } // kill() was called or options.signal aborted
   | { kind: 'kill-failed' } // killed, but still hadn't exited KILL_DEADLINE_MS later
 
 // The outcomes a stop settles with
@@ -60,17 +61,29 @@ export interface RunningProcess {
   kill: () => void
 }
 
-// Kills every process tree that hasn't exited yet, synchronously
+// Where a started process is in its life. Each phase has at most one timer:
+// the timeout while running, the kill deadline while stopping and the close
+// grace while draining. The transition table is in the subtask 3 spec.
+type Phase =
+  | { kind: 'running' }
+  | { kind: 'stopping'; outcome: StopOutcome } // killed; waiting for `exit`
+  // Exited; waiting for `close`. `outcome` is null when it ended on its own.
+  | { kind: 'draining'; outcome: StopOutcome | null }
+  | { kind: 'settled' } // `done` has resolved; the process may still run (`kill-failed`)
+
+// Kills one process tree synchronously, for the quit sweep
 type SyncKill = () => void
 
+// Every process that has started and not yet exited, so nothing in it can
+// belong to another process by now
 const running = new Set<SyncKill>()
 
-// Kills every running process and everything it started. Called on quit: a
-// child outlives its parent on macOS and Linux, so without this an export
-// would keep running after the app has gone.
+// Kills every running process and everything it started, as far as it can.
+// Called on quit: a child outlives its parent on macOS and Linux, so without
+// this an export would keep running after the app has gone. A process leaves
+// the registry when it exits, so a later call retries a kill that didn't work.
 export function killAllProcesses(): void {
   for (const killNow of running) killNow()
-  running.clear()
 }
 
 // For tests: how many processes haven't exited yet
@@ -91,7 +104,14 @@ function killGroup(pid: number): void {
 
 // On Windows, /T ends the process and everything it started. It finds them
 // through their parent's pid, so it must run while the process is alive.
+// `fallback` runs at most once, and only if taskkill may not have worked.
 function taskkill(pid: number, fallback: () => void): void {
+  let fellBack = false
+  const fallBackOnce = (): void => {
+    if (fellBack) return
+    fellBack = true
+    fallback()
+  }
   try {
     const killer = spawn(TASKKILL, ['/PID', String(pid), '/T', '/F'], {
       shell: false,
@@ -100,10 +120,15 @@ function taskkill(pid: number, fallback: () => void): void {
       timeout: TASKKILL_TIMEOUT_MS,
       killSignal: 'SIGKILL'
     })
-    killer.on('error', fallback)
-    killer.on('exit', fallback)
+    // `error` can be followed by `exit`, hence the once
+    killer.on('error', fallBackOnce)
+    // 0 means the whole tree is gone. Anything else, including null when its
+    // own timeout killed it, means part of it may still run.
+    killer.on('exit', (code) => {
+      if (code !== 0) fallBackOnce()
+    })
   } catch {
-    fallback()
+    fallBackOnce()
   }
 }
 
@@ -141,40 +166,46 @@ export function runProcess(
 
   // A const, so the closures below see it as narrowed
   const child = spawned
+
+  // No pid means it never started (e.g. ENOENT); `error` follows
+  if (child.pid === undefined) {
+    const done = new Promise<ProcessOutcome>((resolve) => {
+      child.once('error', (err) => {
+        const error: NodeJS.ErrnoException = err
+        resolve({ kind: 'failed-to-start', error })
+      })
+    })
+    return { done, kill: () => {} }
+  }
+
+  const pid = child.pid
   const { signal, timeoutMs } = options
   const stdoutChunks: Buffer[] = []
   let stdoutBytes = 0
   let stderr = ''
   let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null
-  let stopping: StopOutcome | null = null
-  let settled = false
-  let timeoutTimer: NodeJS.Timeout | undefined
-  let closeGraceTimer: NodeJS.Timeout | undefined
-  let killDeadlineTimer: NodeJS.Timeout | undefined
+  let phase: Phase = { kind: 'running' }
+  let phaseTimer: NodeJS.Timeout | undefined
   let resolveDone: (outcome: ProcessOutcome) => void = () => {}
   const done = new Promise<ProcessOutcome>((resolve) => (resolveDone = resolve))
 
-  // A process that has exited might share its pid with an unrelated one by
-  // now. A process group can't be reused while any member is alive, so the
-  // group kill stays safe; taskkill by pid doesn't, so it's skipped.
-  const killTree = (): void => {
-    const pid = child.pid
-    if (pid === undefined) return
-    if (!IS_WINDOWS) killGroup(pid)
-    else if (exit === null) taskkill(pid, () => child.kill('SIGKILL'))
+  // Every phase change comes through here, so no timer outlives its phase
+  const enter = (next: Phase, timer?: { ms: number; then: () => void }): void => {
+    clearTimeout(phaseTimer)
+    phaseTimer = timer && setTimeout(timer.then, timer.ms)
+    phase = next
   }
 
-  // The quit sweep's stop: the same as stop() but synchronous, since
-  // nothing asynchronous runs once the app is quitting
-  const killTreeSync: SyncKill = () => {
-    const pid = child.pid
-    if (pid === undefined || exit !== null) return
+  // Only while running: once the process has exited, its pid or group may
+  // belong to an unrelated process
+  const killTree = (): void => {
+    if (IS_WINDOWS) taskkill(pid, () => child.kill('SIGKILL'))
+    else killGroup(pid)
+  }
+
+  const killTreeSync = (): void => {
     if (IS_WINDOWS) taskkillSync(pid)
     else killGroup(pid)
-    if (settled || stopping !== null) return
-    stopping = { kind: 'cancelled' }
-    stdoutChunks.length = 0
-    startKillDeadline()
   }
 
   const destroyPipes = (): void => {
@@ -182,67 +213,67 @@ export function runProcess(
     child.stderr.destroy()
   }
 
-  // Leaves the registry only once the process has exited, so one that ended
-  // `kill-failed` is still killed on quit
-  const leaveRegistryIfGone = (): void => {
-    if (exit !== null || child.pid === undefined) running.delete(killTreeSync)
-  }
-
   const onAbort = (): void => stop({ kind: 'cancelled' })
 
   const settle = (outcome: ProcessOutcome): void => {
-    if (settled) return
-    settled = true
-    clearTimeout(timeoutTimer)
-    clearTimeout(closeGraceTimer)
-    clearTimeout(killDeadlineTimer)
+    enter({ kind: 'settled' })
     signal?.removeEventListener('abort', onAbort)
-    leaveRegistryIfGone()
     resolveDone(outcome)
   }
 
-  // What `done` resolves with once the process is gone
-  const finalOutcome = (): ProcessOutcome =>
-    stopping ?? {
-      kind: 'exited',
-      code: exit?.code ?? null,
-      signal: exit?.signal ?? null,
-      stdout: Buffer.concat(stdoutChunks),
-      stderr: stderr.slice(-STDERR_TAIL_CHARS)
-    }
-
-  // A process stuck in an uninterruptible system call can't be killed until
-  // the call returns; settle anyway rather than leave `done` pending
-  const startKillDeadline = (): void => {
-    killDeadlineTimer = setTimeout(() => {
-      destroyPipes()
-      settle(exit === null ? { kind: 'kill-failed' } : finalOutcome())
-    }, KILL_DEADLINE_MS)
-  }
+  const exitedOutcome = (): ProcessOutcome => ({
+    kind: 'exited',
+    code: exit?.code ?? null,
+    signal: exit?.signal ?? null,
+    stdout: Buffer.concat(stdoutChunks),
+    stderr: stderr.slice(-STDERR_TAIL_CHARS)
+  })
 
   // Every way of stopping a process comes through here; the first reason wins.
   // `done` settles once the process has exited, so a caller that deletes
   // files after it never deletes one the process still has open.
-  const stop = (outcome: StopOutcome): void => {
-    if (settled || stopping !== null) return
-    stopping = outcome
-    stdoutChunks.length = 0
-    clearTimeout(timeoutTimer)
-    killTree()
-    if (exit !== null) {
-      // Stopped during the close grace: the process is gone, and the kill
-      // above took whatever was still holding the pipes
-      destroyPipes()
-      settle(outcome)
-      return
+  const stop = (outcome: StopOutcome, kill: () => void = killTree): void => {
+    switch (phase.kind) {
+      case 'running':
+        stdoutChunks.length = 0
+        kill()
+        // A process stuck in an uninterruptible system call can't be killed
+        // until the call returns; settle anyway rather than leave `done` pending
+        enter(
+          { kind: 'stopping', outcome },
+          {
+            ms: KILL_DEADLINE_MS,
+            then: () => {
+              destroyPipes()
+              settle({ kind: 'kill-failed' })
+            }
+          }
+        )
+        return
+      case 'draining':
+        // Already exited, so there's nothing to kill. Anything it started
+        // that still holds the pipes is left running.
+        if (phase.outcome !== null) return
+        destroyPipes()
+        settle(outcome)
+        return
+      case 'stopping':
+      case 'settled':
+        return
     }
-    startKillDeadline()
   }
 
-  running.add(killTreeSync)
+  // The quit sweep. A registered process hasn't exited, so the kill is safe.
+  const killNow: SyncKill = () => {
+    if (phase.kind === 'running') stop({ kind: 'cancelled' }, killTreeSync)
+    else killTreeSync() // stopping, or settled as `kill-failed`: try again
+  }
+  running.add(killNow)
 
   child.stdout.on('data', (chunk: Buffer) => {
-    if (settled || stopping !== null) return
+    const collecting =
+      phase.kind === 'running' || (phase.kind === 'draining' && phase.outcome === null)
+    if (!collecting) return
     stdoutBytes += chunk.length
     if (stdoutBytes > STDOUT_MAX_BYTES) {
       stop({ kind: 'output-too-large' })
@@ -266,37 +297,40 @@ export function runProcess(
   child.stdout.on('error', onStreamError)
   child.stderr.on('error', onStreamError)
 
-  child.on('error', (err) => {
-    // `error` also fires later if a kill fails, while the process still
-    // runs; only a missing pid means it never started
-    if (child.pid !== undefined) return
-    const error: NodeJS.ErrnoException = err
-    settle({ kind: 'failed-to-start', error })
-  })
+  // Once started, `error` only means a kill failed. The kill deadline covers
+  // that; the listener stops it being thrown as uncaught.
+  child.on('error', () => {})
+
   child.on('exit', (code, exitSignal) => {
     exit = { code, signal: exitSignal }
-    clearTimeout(timeoutTimer)
-    clearTimeout(killDeadlineTimer)
-    leaveRegistryIfGone()
-    if (settled) return // it ended `kill-failed`; the pipes are already destroyed
+    running.delete(killNow)
+    if (phase.kind !== 'running' && phase.kind !== 'stopping') return // settled: `kill-failed`
     // `close` waits for the pipes, which anything the process started may
-    // still hold. Past the grace, kill that and settle with what we have.
-    closeGraceTimer = setTimeout(() => {
-      killTree()
-      destroyPipes()
-      settle(finalOutcome())
-    }, CLOSE_GRACE_MS)
+    // still hold. Past the grace, settle with what we have.
+    const outcome = phase.kind === 'stopping' ? phase.outcome : null
+    enter(
+      { kind: 'draining', outcome },
+      {
+        ms: CLOSE_GRACE_MS,
+        then: () => {
+          destroyPipes()
+          settle(outcome ?? exitedOutcome())
+        }
+      }
+    )
   })
   // `close`, not `exit`: it fires after stdout and stderr have ended, so no
   // output is lost
   child.on('close', (code, closeSignal) => {
     exit ??= { code, signal: closeSignal }
-    leaveRegistryIfGone()
-    settle(finalOutcome())
+    running.delete(killNow)
+    if (phase.kind === 'settled') return
+    const outcome = phase.kind === 'running' ? null : phase.outcome
+    settle(outcome ?? exitedOutcome())
   })
 
   if (timeoutMs !== undefined) {
-    timeoutTimer = setTimeout(() => stop({ kind: 'timed-out' }), timeoutMs)
+    enter({ kind: 'running' }, { ms: timeoutMs, then: () => stop({ kind: 'timed-out' }) })
   }
   if (signal?.aborted) stop({ kind: 'cancelled' })
   else signal?.addEventListener('abort', onAbort, { once: true })

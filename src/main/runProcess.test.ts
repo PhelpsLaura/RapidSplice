@@ -236,14 +236,35 @@ describe('stopping a process', () => {
     await waitFor(() => !isAlive(pid))
   })
 
-  it('settles within the close grace when the child exits but a grandchild holds the pipes', async () => {
+  // Accepted limit: nothing is killed once the child has exited, since its
+  // pid or group may belong to an unrelated process by then
+  it('settles within the close grace when the child exits but a grandchild holds the pipes, leaving the grandchild', async () => {
     const running = node(withGrandchild('gc.unref()'), [pidFile])
     const pid = await grandchildPid()
     leftovers.push(pid)
-    const started = Date.now()
+    await waitFor(() => lastChild().exitCode !== null)
+    expect(runningProcessCount()).toBe(0)
+    const exited = Date.now()
     expect(expectExited(await running.done).code).toBe(0)
-    expect(Date.now() - started).toBeLessThan(CLOSE_GRACE_MS + 1_000)
-    await waitFor(() => !isAlive(pid))
+    expect(Date.now() - exited).toBeLessThan(CLOSE_GRACE_MS + 1_000)
+    expect(isAlive(pid)).toBe(true)
+  })
+
+  it('kill() during the close grace settles cancelled at once', async () => {
+    const running = node(withGrandchild('gc.unref()'), [pidFile])
+    leftovers.push(await grandchildPid())
+    await waitFor(() => lastChild().exitCode !== null)
+    const killed = Date.now()
+    running.kill()
+    expect(await running.done).toEqual({ kind: 'cancelled' })
+    expect(Date.now() - killed).toBeLessThan(CLOSE_GRACE_MS / 2)
+  })
+
+  it('keeps the first reason when a second one comes while stopping', async () => {
+    const running = node('setTimeout(() => {}, 60_000)', [], { timeoutMs: 1 })
+    running.kill()
+    lastChild().stderr?.emit('error', new Error('read failed'))
+    expect(await running.done).toEqual({ kind: 'cancelled' })
   })
 
   // On Windows taskkill /T reaches a detached grandchild too, so there's
@@ -292,6 +313,25 @@ describe('stopping a process', () => {
     expect(await first.done).toEqual({ kind: 'cancelled' })
     expect(await second.done).toEqual({ kind: 'cancelled' })
   })
+
+  // Uses process.kill, so the first kill can be made to fail; on Windows the
+  // kill goes through taskkill instead
+  it.skipIf(process.platform === 'win32')(
+    'a second killAllProcesses() retries a kill that had no effect',
+    async () => {
+      const running = node('setTimeout(() => {}, 60_000)')
+      const pid = lastChild().pid
+      if (pid === undefined) throw new Error('no pid')
+      leftovers.push(pid)
+      const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+      killAllProcesses()
+      kill.mockRestore()
+      expect(isAlive(pid)).toBe(true)
+      expect(runningProcessCount()).toBe(1)
+      killAllProcesses()
+      expect(await running.done).toEqual({ kind: 'cancelled' })
+    }
+  )
 
   // Uses process.kill, so the kill can be made to fail; on Windows the kill
   // goes through taskkill instead

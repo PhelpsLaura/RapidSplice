@@ -6,6 +6,19 @@ import { runProcess, type ProcessOutcome } from './runProcess'
 // macOS can take a few seconds to scan a binary on its first run.
 export const CHECK_TIMEOUT_MS = 10_000
 
+// Where ffmpeg is usually installed on macOS: Homebrew on Apple silicon, then
+// Homebrew on Intel (and manual installs), then MacPorts
+const MAC_INSTALL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
+
+// `path` with MAC_INSTALL_DIRS appended, skipping any already on it. An app
+// launched from Finder or the Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin),
+// which has none of them. Appended, so a folder the user put first still wins.
+export function withMacInstallDirs(path: string | undefined): string {
+  const dirs = (path ?? '').split(':').filter((dir) => dir !== '')
+  const missing = MAC_INSTALL_DIRS.filter((dir) => !dirs.includes(dir))
+  return [...dirs, ...missing].join(':')
+}
+
 // Found means "ran and exited 0", so a broken or hung install counts as missing
 function succeeded(
   outcome: ProcessOutcome
