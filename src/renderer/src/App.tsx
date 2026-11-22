@@ -1,21 +1,49 @@
 import { useEffect } from 'react'
 import FfmpegMissingModal from './FfmpegMissingModal'
+import OpenVideoModal from './OpenVideoModal'
+import Player from './Player'
+import Toolbar from './Toolbar'
+import { fileName } from './fileName'
 import { useStore } from './store'
+import { useOpenFile } from './useOpenFile'
 
 function App(): React.JSX.Element {
   const ffmpeg = useStore((s) => s.ffmpeg)
+  const player = useStore((s) => s.player)
+  const { open, error, loadCount } = useOpenFile()
 
   // Once on mount. getState() keeps the dependency array honestly empty.
   useEffect(() => {
     void useStore.getState().runFfmpegCheck()
   }, [])
 
-  // No modal while the first check runs (ffmpeg is null)
+  // No modal while the first check runs (ffmpeg is null). The ffmpeg modal
+  // takes precedence over the open modal.
   const ffmpegMissing = ffmpeg !== null && (!ffmpeg.ffmpeg.found || !ffmpeg.ffprobe)
+  const ffmpegReady = ffmpeg !== null && !ffmpegMissing
+  const showOpenModal = ffmpegReady && player === null
+  // The editor is usable and no startup modal is open
+  const shortcutsEnabled = ffmpegReady && player !== null
 
   return (
-    <>
-      <h1>SuperFastEditor</h1>
+    <div className="app">
+      {/* Inert behind a modal, so Tab can't reach the toolbar or the player.
+          Otherwise the toolbar's Open could load a file behind the ffmpeg
+          modal, and the player's own controls would then answer the keyboard
+          even with shortcuts off. */}
+      <div className="app-content" inert={ffmpegMissing || showOpenModal}>
+        <Toolbar
+          fileName={player ? fileName(player.sourceFile) : null}
+          error={error}
+          onOpen={() => void open()}
+        />
+        <Player
+          key={loadCount}
+          sourceFile={player?.sourceFile ?? null}
+          duration={player?.duration ?? 0}
+          shortcutsEnabled={shortcutsEnabled}
+        />
+      </div>
       {ffmpegMissing && (
         <FfmpegMissingModal
           result={ffmpeg}
@@ -23,7 +51,8 @@ function App(): React.JSX.Element {
           onCheckAgain={() => useStore.getState().runFfmpegCheck()}
         />
       )}
-    </>
+      {showOpenModal && <OpenVideoModal onOpen={() => void open()} error={error} />}
+    </div>
   )
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import type { ElectronAPI, FfmpegCheckResult } from '../../shared/types'
+import type { AbsolutePath, ElectronAPI, FfmpegCheckResult } from '../../shared/types'
 import { useStore } from './store'
 
 // The rejection paths log on purpose, so they're tested here rather than in
@@ -76,5 +76,32 @@ describe('runFfmpegCheck', () => {
     finishOld(missing)
     await old
     expect(useStore.getState().ffmpeg).toEqual(missing)
+  })
+})
+
+describe('loadFile', () => {
+  const first = '/Users/me/first.mp4' as AbsolutePath
+  const second = '/Users/me/second.mp4' as AbsolutePath
+
+  it('sets the player with In at 0 and Out at the duration', () => {
+    useStore.getState().loadFile(first, 120)
+    expect(useStore.getState().player).toEqual({
+      sourceFile: first,
+      duration: 120,
+      inPoint: 0,
+      outPoint: 120
+    })
+  })
+
+  it('replaces the player and resets both points', () => {
+    useStore.getState().loadFile(first, 120)
+    useStore.setState({ player: { sourceFile: first, duration: 120, inPoint: 30, outPoint: 60 } })
+    useStore.getState().loadFile(second, 45)
+    expect(useStore.getState().player).toEqual({
+      sourceFile: second,
+      duration: 45,
+      inPoint: 0,
+      outPoint: 45
+    })
   })
 })

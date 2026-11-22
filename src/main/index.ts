@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { registerIpcHandlers } from './ipc'
 import { killAllProcesses } from './runProcess'
 import { withMacInstallDirs } from './ffmpeg'
+import { handleMediaProtocol, registerMediaScheme } from './media'
 
 // A packaged app launched from Finder or the Dock doesn't get the shell's PATH,
 // so a Homebrew ffmpeg wouldn't be found. Every spawn reads process.env.PATH.
@@ -13,6 +14,9 @@ import { withMacInstallDirs } from './ffmpeg'
 if (process.platform === 'darwin' && app.isPackaged) {
   process.env['PATH'] = withMacInstallDirs(process.env['PATH'])
 }
+
+// Has to run before `ready`, so at the top level
+registerMediaScheme()
 
 function isWebUrl(url: string): boolean {
   const protocol = URL.parse(url)?.protocol
@@ -76,6 +80,7 @@ app.whenReady().then(() => {
   // Register once, before any window exists; registering inside createWindow()
   // would throw when macOS re-creates the window on `activate`.
   registerIpcHandlers()
+  handleMediaProtocol()
 
   createWindow()
 

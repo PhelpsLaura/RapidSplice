@@ -1,33 +1,56 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import type { ElectronAPI, FfmpegCheckResult } from '../../shared/types'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
+import type { AbsolutePath, ElectronAPI, FfmpegCheckResult } from '../../shared/types'
 import App from './App'
 import { useStore } from './store'
+import { loadDuration } from './video'
+
+vi.mock('./video')
 
 const bothFound: FfmpegCheckResult = { ffmpeg: { found: true, version: '9.0.2' }, ffprobe: true }
 const ffmpegMissing: FfmpegCheckResult = { ffmpeg: { found: false }, ffprobe: true }
 
+const FIRST = '/Users/me/first.mp4' as AbsolutePath
+const SECOND = '/Users/me/second.mp4' as AbsolutePath
+const NOTES = '/Users/me/notes.txt' as AbsolutePath
+const CANT_PLAY_NOTES = "Can't play notes.txt. Choose a different file."
+
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
+const openFile = vi.fn<ElectronAPI['openFile']>()
+const probe = vi.mocked(loadDuration)
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>
+let play: MockInstance<HTMLMediaElement['play']>
 
 beforeEach(() => {
   // clearMocks keeps implementations, so one test's mockReturnValue would
   // otherwise leak into the next
   checkFfmpeg.mockReset()
+  openFile.mockReset()
+  probe.mockReset()
   consoleError = vi.spyOn(console, 'error')
-  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'platform'> = { checkFfmpeg, platform: 'darwin' }
+  // jsdom doesn't implement playback and reports it through console.error
+  play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  // The player's frame loop would update state outside act() after a play event
+  vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'openFile' | 'platform'> = {
+    checkFfmpeg,
+    openFile,
+    platform: 'darwin'
+  }
   window.api = api as ElectronAPI
   useStore.setState(useStore.getInitialState(), true)
 })
 
 afterEach(() => {
-  // Restore even when the expect fails, or every later test inherits the spy
+  // Restore even when the expect fails, or every later test inherits the spies
   try {
     expect(consoleError).not.toHaveBeenCalled()
   } finally {
-    consoleError.mockRestore()
+    vi.restoreAllMocks()
   }
 })
 
@@ -35,40 +58,229 @@ function checkFinished(): Promise<void> {
   return waitFor(() => expect(useStore.getState().ffmpeg).not.toBeNull())
 }
 
-describe('App', () => {
-  it('renders the app name', async () => {
-    checkFfmpeg.mockResolvedValue(bothFound)
-    render(<App />)
-    await checkFinished()
-    expect(screen.getByText('SuperFastEditor')).toBeInTheDocument()
-  })
+async function renderReady(): Promise<void> {
+  checkFfmpeg.mockResolvedValue(bothFound)
+  render(<App />)
+  await checkFinished()
+}
 
+// A promise the test settles by hand
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => (resolve = res))
+  return { promise, resolve }
+}
+
+// Lets pending promise callbacks (dialog, probe) run
+function settle(): Promise<void> {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+}
+
+const openModal = (): HTMLElement => screen.getByRole('dialog', { name: 'Open a video to start' })
+const toolbar = (): HTMLElement => screen.getByRole('banner')
+
+function clickModalOpen(): void {
+  fireEvent.click(within(openModal()).getByRole('button', { name: 'Open' }))
+}
+
+function clickToolbarOpen(): void {
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Open' }))
+}
+
+// Opens `path` from the modal; the probe answers with `duration`
+async function openFromModal(path: AbsolutePath | null, duration: number | null): Promise<void> {
+  openFile.mockResolvedValueOnce(path)
+  probe.mockResolvedValueOnce(duration)
+  clickModalOpen()
+  await settle()
+}
+
+async function openFromToolbar(path: AbsolutePath | null, duration: number | null): Promise<void> {
+  openFile.mockResolvedValueOnce(path)
+  probe.mockResolvedValueOnce(duration)
+  clickToolbarOpen()
+  await settle()
+}
+
+// fireEvent returns false when the event was default-prevented
+function space(): boolean {
+  return fireEvent.keyDown(window, { key: ' ' })
+}
+
+describe('App', () => {
   it('shows no modal while the check is running', () => {
     checkFfmpeg.mockReturnValue(new Promise(() => {}))
     render(<App />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('shows the modal when a binary is missing', async () => {
+  it('shows the open modal over the empty layout after a passing check', async () => {
+    await renderReady()
+    expect(openModal()).toBeInTheDocument()
+    expect(within(toolbar()).getByText('No file open')).toBeInTheDocument()
+  })
+
+  it('shows the ffmpeg modal, not the open modal, when a binary is missing', async () => {
     checkFfmpeg.mockResolvedValue(ffmpegMissing)
     render(<App />)
     await checkFinished()
     expect(screen.getByRole('dialog', { name: 'ffmpeg not found' })).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
-  it('shows no modal when both are found', async () => {
-    checkFfmpeg.mockResolvedValue(bothFound)
+  // jsdom doesn't enforce inert, so only the attribute can be checked here
+  it('makes the toolbar and player inert behind the ffmpeg modal', async () => {
+    checkFfmpeg.mockResolvedValue(ffmpegMissing)
     render(<App />)
     await checkFinished()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(toolbar().closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('slider', { name: 'Seek' }).closest('[inert]')).not.toBeNull()
   })
 
-  it('closes the modal when Check again succeeds', async () => {
+  it('makes the toolbar and player inert behind the open modal', async () => {
+    await renderReady()
+    expect(toolbar().closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('slider', { name: 'Seek' }).closest('[inert]')).not.toBeNull()
+  })
+
+  it('makes nothing inert once a file is open', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 60)
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('shows the open modal when Check again succeeds', async () => {
     checkFfmpeg.mockResolvedValueOnce(ffmpegMissing).mockResolvedValueOnce(bothFound)
     render(<App />)
     await checkFinished()
 
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(openModal()).toBeInTheDocument())
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('leaves the modal up when the dialog is cancelled', async () => {
+    await renderReady()
+    await openFromModal(null, null)
+    expect(openModal()).toBeInTheDocument()
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('closes the modal and names the file once a playable file is opened', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    expect(probe).toHaveBeenCalledWith(`media://local/${encodeURIComponent(FIRST)}`)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(toolbar()).getByText('first.mp4')).toBeInTheDocument()
+    expect(useStore.getState().player).toEqual({
+      sourceFile: FIRST,
+      duration: 120,
+      inPoint: 0,
+      outPoint: 120
+    })
+  })
+
+  it('keeps the modal and shows the error for an unplayable file', async () => {
+    await renderReady()
+    await openFromModal(NOTES, null)
+    expect(within(openModal()).getByText(CANT_PLAY_NOTES)).toBeInTheDocument()
+    expect(useStore.getState().player).toBeNull()
+  })
+
+  it('keeps the open file on an unplayable one, until the next successful open', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+
+    await openFromToolbar(NOTES, null)
+    expect(within(toolbar()).getByText('first.mp4')).toBeInTheDocument()
+    expect(within(toolbar()).getByText(CANT_PLAY_NOTES)).toBeInTheDocument()
+    expect(useStore.getState().player?.sourceFile).toBe(FIRST)
+
+    await openFromToolbar(SECOND, 60)
+    expect(within(toolbar()).getByText('second.mp4')).toBeInTheDocument()
+    expect(screen.queryByText(CANT_PLAY_NOTES)).not.toBeInTheDocument()
+  })
+
+  it('keeps the last file chosen when opens overlap', async () => {
+    await renderReady()
+    const firstProbe = deferred<number | null>()
+    openFile.mockResolvedValueOnce(FIRST).mockResolvedValueOnce(SECOND)
+    probe.mockReturnValueOnce(firstProbe.promise).mockResolvedValueOnce(60)
+
+    clickModalOpen()
+    await settle()
+    clickModalOpen()
+    await settle()
+    firstProbe.resolve(120)
+    await settle()
+
+    expect(useStore.getState().player?.sourceFile).toBe(SECOND)
+    expect(within(toolbar()).getByText('second.mp4')).toBeInTheDocument()
+  })
+
+  it('still loads a pending file when a later dialog is cancelled', async () => {
+    await renderReady()
+    const firstProbe = deferred<number | null>()
+    openFile.mockResolvedValueOnce(FIRST).mockResolvedValueOnce(null)
+    probe.mockReturnValueOnce(firstProbe.promise)
+
+    clickModalOpen()
+    await settle()
+    clickModalOpen()
+    await settle()
+    firstProbe.resolve(120)
+    await settle()
+
+    expect(useStore.getState().player?.sourceFile).toBe(FIRST)
+  })
+
+  it('starts a newly opened file paused at zero, even while one is playing', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    const video = document.querySelector('video')!
+    Object.defineProperty(video, 'currentTime', { value: 42, configurable: true })
+    fireEvent.play(video)
+    fireEvent.timeUpdate(video)
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(screen.getByText('00:00:42.000')).toBeInTheDocument()
+
+    // The same file again still starts over
+    await openFromToolbar(FIRST, 120)
+    expect(document.querySelector('video')).not.toBe(video)
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+    expect(screen.getByText('00:00:00.000')).toBeInTheDocument()
+  })
+
+  it('toggles playback with Space once a file is open', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    expect(space()).toBe(false)
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Space alone while the open modal is shown', async () => {
+    await renderReady()
+    expect(space()).toBe(true)
+    expect(play).not.toHaveBeenCalled()
+  })
+
+  it('leaves Space alone while the ffmpeg modal is shown', async () => {
+    checkFfmpeg.mockResolvedValue(ffmpegMissing)
+    render(<App />)
+    await checkFinished()
+    expect(space()).toBe(true)
+  })
+
+  it('logs once and changes nothing when the dialog call fails', async () => {
+    await renderReady()
+    consoleError.mockImplementation(() => {})
+    openFile.mockRejectedValueOnce(new Error('IPC failed'))
+    clickModalOpen()
+    await settle()
+
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    consoleError.mockClear() // expected here only; afterEach checks for others
+    expect(openModal()).toBeInTheDocument()
+    expect(useStore.getState().player).toBeNull()
   })
 })

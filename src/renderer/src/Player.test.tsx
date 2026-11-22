@@ -1,0 +1,144 @@
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import type { AbsolutePath } from '../../shared/types'
+import { toMediaUrl } from '../../shared/media'
+import Player from './Player'
+
+const FILE = '/Users/me/recording.mp4' as AbsolutePath
+
+// React reports act() warnings through console.error; fail on any of them
+let consoleError: MockInstance<typeof console.error>
+let play: MockInstance<HTMLMediaElement['play']>
+let pause: MockInstance<HTMLMediaElement['pause']>
+
+beforeEach(() => {
+  consoleError = vi.spyOn(console, 'error')
+  // jsdom doesn't implement playback and reports it through console.error
+  play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  // The frame loop would update state outside act() after a play event
+  vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  // Restore even when the expect fails, or every later test inherits the spies
+  try {
+    expect(consoleError).not.toHaveBeenCalled()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+function renderPlayer(sourceFile: AbsolutePath | null = FILE, duration = 120): HTMLVideoElement {
+  const { container } = render(
+    <Player sourceFile={sourceFile} duration={duration} shortcutsEnabled={sourceFile !== null} />
+  )
+  return container.querySelector('video')!
+}
+
+// What the element reports; jsdom's own values never change
+function setVideo(
+  video: HTMLVideoElement,
+  values: Partial<Record<'paused' | 'currentTime' | 'duration', number | boolean>>
+): void {
+  for (const [key, value] of Object.entries(values)) {
+    Object.defineProperty(video, key, { value, configurable: true, writable: true })
+  }
+}
+
+function playing(video: HTMLVideoElement): void {
+  setVideo(video, { paused: false })
+  fireEvent.play(video)
+}
+
+const timestamp = (): string => screen.getByText(/^\d+:\d\d:\d\d\.\d{3}$/).textContent ?? ''
+const scrubber = (): HTMLElement => screen.getByRole('slider', { name: 'Seek' })
+
+describe('Player', () => {
+  it('disables its controls with no file', () => {
+    renderPlayer(null, 0)
+    expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled()
+    expect(scrubber()).toBeDisabled()
+    expect(timestamp()).toBe('00:00:00.000')
+  })
+
+  it('plays the file from its media URL', () => {
+    const video = renderPlayer()
+    expect(video.getAttribute('src')).toBe(toMediaUrl(FILE))
+  })
+
+  it('plays and pauses from the button, following the element', () => {
+    const video = renderPlayer()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(play).toHaveBeenCalledTimes(1)
+
+    playing(video)
+    const button = screen.getByRole('button', { name: 'Pause' })
+    expect(button).toHaveTextContent('❚❚')
+    fireEvent.click(button)
+    expect(pause).toHaveBeenCalledTimes(1)
+
+    fireEvent.pause(video)
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveTextContent('▶')
+  })
+
+  it('seeks and shows the new time when the scrubber changes', () => {
+    const video = renderPlayer()
+    setVideo(video, { currentTime: 0 })
+    fireEvent.change(scrubber(), { target: { value: '30.5' } })
+    expect(video.currentTime).toBe(30.5)
+    expect(timestamp()).toBe('00:00:30.500')
+  })
+
+  it('reads the time on timeupdate while paused', () => {
+    const video = renderPlayer()
+    setVideo(video, { currentTime: 12.25 })
+    fireEvent.timeUpdate(video)
+    expect(timestamp()).toBe('00:00:12.250')
+  })
+
+  it('reads the time on timeupdate while playing', () => {
+    const video = renderPlayer()
+    playing(video)
+    setVideo(video, { currentTime: 45 })
+    fireEvent.timeUpdate(video)
+    expect(timestamp()).toBe('00:00:45.000')
+  })
+
+  it('pauses while scrubbing and resumes on release anywhere', () => {
+    const video = renderPlayer()
+    playing(video)
+    setVideo(video, { currentTime: 10, duration: 120 })
+    fireEvent.pointerDown(scrubber(), { button: 0 })
+    expect(pause).toHaveBeenCalledTimes(1)
+
+    fireEvent.pointerUp(window)
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays paused when scrubbing while paused', () => {
+    renderPlayer()
+    fireEvent.pointerDown(scrubber(), { button: 0 })
+    fireEvent.pointerUp(window)
+    expect(pause).not.toHaveBeenCalled()
+    expect(play).not.toHaveBeenCalled()
+  })
+
+  it('stays paused after a drag to the very end', () => {
+    const video = renderPlayer()
+    playing(video)
+    setVideo(video, { duration: 120 })
+    fireEvent.pointerDown(scrubber(), { button: 0 })
+    setVideo(video, { currentTime: 120 })
+    fireEvent.pointerUp(window)
+    expect(play).not.toHaveBeenCalled()
+  })
+
+  it('does not pause for a secondary button', () => {
+    const video = renderPlayer()
+    playing(video)
+    fireEvent.pointerDown(scrubber(), { button: 2 })
+    expect(pause).not.toHaveBeenCalled()
+  })
+})
