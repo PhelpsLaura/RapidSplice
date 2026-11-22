@@ -15,6 +15,8 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
   const [checking, setChecking] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const install = installInstructions(platform)
+  // Name ffmpeg unless it was found, so the title never contradicts its row
+  const title = result.ffmpeg.found ? 'ffprobe not found' : 'ffmpeg not found'
 
   // Focus Check again on open, and again after a re-check that still fails:
   // Chromium drops focus to <body> when the focused button is disabled
@@ -39,7 +41,7 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
         <div className="modal-icon error" aria-hidden="true">
           !
         </div>
-        <h2 id="ffmpeg-missing-title">ffmpeg not found</h2>
+        <h2 id="ffmpeg-missing-title">{title}</h2>
         <p>
           SuperFastEditor uses ffmpeg to cut and join video. Both <code>ffmpeg</code> and{' '}
           <code>ffprobe</code> must be installed and on your PATH.

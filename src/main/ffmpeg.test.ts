@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { ChildProcess } from 'child_process'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CHECK_TIMEOUT_MS, checkFfmpeg, parseFfmpegVersion } from './ffmpeg'
 import { runProcess, type ProcessOutcome, type RunningProcess } from './runProcess'
 
@@ -23,9 +22,9 @@ const notOnPath: ProcessOutcome = {
   error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })
 }
 
-// A process that has already finished is never killed, so it needs no child
+// A process that has already finished; checkFfmpeg never kills it
 function running(outcome: ProcessOutcome): RunningProcess {
-  return { child: null, done: Promise.resolve(outcome) }
+  return { done: Promise.resolve(outcome), kill: () => {} }
 }
 
 function mockOutcomes(ffmpeg: ProcessOutcome, ffprobe: ProcessOutcome): void {
@@ -41,8 +40,12 @@ describe('checkFfmpeg', () => {
       ffmpeg: { found: true, version: '9.0.2' },
       ffprobe: true
     })
-    expect(runProcess).toHaveBeenCalledWith('ffmpeg', ['-version'])
-    expect(runProcess).toHaveBeenCalledWith('ffprobe', ['-version'])
+    expect(runProcess).toHaveBeenCalledWith('ffmpeg', ['-version'], {
+      timeoutMs: CHECK_TIMEOUT_MS
+    })
+    expect(runProcess).toHaveBeenCalledWith('ffprobe', ['-version'], {
+      timeoutMs: CHECK_TIMEOUT_MS
+    })
   })
 
   it('reports ffmpeg missing and ffprobe found', async () => {
@@ -68,65 +71,9 @@ describe('checkFfmpeg', () => {
     expect(await checkFfmpeg()).toEqual({ ffmpeg: { found: false }, ffprobe: false })
   })
 
-  describe('timeout', () => {
-    // A real ChildProcess that was never spawned, so the test can watch
-    // kill() without a cast; the spy stops it touching any real process
-    function fakeChild(): { child: ChildProcess; kill: ReturnType<typeof vi.fn> } {
-      const child = new ChildProcess()
-      const kill = vi.spyOn(child, 'kill').mockReturnValue(true)
-      return { child, kill }
-    }
-
-    // Lets a test see whether checkFfmpeg has settled without awaiting it
-    function track<T>(promise: Promise<T>): { settled: () => boolean } {
-      let settled = false
-      void promise.finally(() => (settled = true))
-      return { settled: () => settled }
-    }
-
-    beforeEach(() => {
-      vi.useFakeTimers()
-    })
-
-    afterEach(() => {
-      vi.useRealTimers()
-    })
-
-    it('kills a hung binary with SIGKILL and counts it as missing at CHECK_TIMEOUT_MS', async () => {
-      const { child, kill } = fakeChild()
-      vi.mocked(runProcess).mockImplementation((command) =>
-        command === 'ffmpeg'
-          ? { child, done: new Promise<ProcessOutcome>(() => {}) }
-          : running(exited(0))
-      )
-
-      const result = checkFfmpeg()
-      const tracked = track(result)
-      await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS - 1)
-      expect(tracked.settled()).toBe(false)
-      expect(kill).not.toHaveBeenCalled()
-
-      await vi.advanceTimersByTimeAsync(1)
-      expect(await result).toEqual({ ffmpeg: { found: false }, ffprobe: true })
-      expect(kill).toHaveBeenCalledExactlyOnceWith('SIGKILL')
-    })
-
-    it("doesn't kill a binary that finishes just before the timeout", async () => {
-      const { child, kill } = fakeChild()
-      let finish: (outcome: ProcessOutcome) => void = () => {}
-      vi.mocked(runProcess).mockImplementation((command) =>
-        command === 'ffmpeg'
-          ? { child, done: new Promise<ProcessOutcome>((resolve) => (finish = resolve)) }
-          : running(exited(0))
-      )
-
-      const result = checkFfmpeg()
-      await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS - 1)
-      finish(exited(0, RELEASE_LINE))
-      await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS)
-      expect(await result).toEqual({ ffmpeg: { found: true, version: '9.0.2' }, ffprobe: true })
-      expect(kill).not.toHaveBeenCalled()
-    })
+  it('counts a timed-out binary as missing', async () => {
+    mockOutcomes({ kind: 'timed-out' }, exited(0))
+    expect(await checkFfmpeg()).toEqual({ ffmpeg: { found: false }, ffprobe: true })
   })
 })
 

@@ -3,6 +3,7 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpcHandlers } from './ipc'
+import { killAllProcesses } from './runProcess'
 
 function isWebUrl(url: string): boolean {
   const protocol = URL.parse(url)?.protocol
@@ -84,6 +85,12 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
+
+// A child process outlives the app on macOS and Linux, so kill every one still
+// running on the way out. `exit` also covers ways of quitting that skip
+// `will-quit`; killing twice is harmless.
+app.on('will-quit', killAllProcesses)
+process.on('exit', killAllProcesses)
 
 // In this file you can include the rest of your app's specific main process
 // code. You can also put them in separate files and require them here.

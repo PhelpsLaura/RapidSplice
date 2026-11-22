@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import type { FfmpegCheckResult } from '../../shared/types'
 import FfmpegMissingModal from './FfmpegMissingModal'
 
@@ -45,6 +45,19 @@ function deferred(): { promise: Promise<void>; resolve: () => void; reject: (e: 
 }
 
 describe('FfmpegMissingModal', () => {
+  it('titles the modal for ffmpeg when ffmpeg is missing', () => {
+    renderModal(bothMissing)
+    expect(screen.getByRole('dialog', { name: 'ffmpeg not found' })).toBeInTheDocument()
+    cleanup()
+    renderModal({ ffmpeg: { found: false }, ffprobe: true })
+    expect(screen.getByRole('dialog', { name: 'ffmpeg not found' })).toBeInTheDocument()
+  })
+
+  it('titles the modal for ffprobe when only ffprobe is missing', () => {
+    renderModal({ ffmpeg: { found: true, version: '9.0.2' }, ffprobe: false })
+    expect(screen.getByRole('dialog', { name: 'ffprobe not found' })).toBeInTheDocument()
+  })
+
   it('marks both binaries not found', () => {
     renderModal(bothMissing)
     expect(rowText('ffmpeg')).toBe('✕ffmpeg not found')
