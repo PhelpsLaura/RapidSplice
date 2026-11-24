@@ -2,9 +2,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { resolve } from 'path'
 import { dialog, type BrowserWindow, type OpenDialogReturnValue } from 'electron'
-import type { AbsolutePath } from '../shared/types'
-import { showOpenVideoDialog } from './dialogs'
-import { isAllowed, resetOpenedFiles } from './openedFiles'
+import type { AbsolutePath } from '../../src/shared/types'
+import { showOpenVideoDialog } from '../../src/main/dialogs'
+import { isAllowed, resetOpenedFiles } from '../../src/main/openedFiles'
 
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn() } }))
 

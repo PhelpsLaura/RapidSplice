@@ -5,8 +5,8 @@ import type {
   ElectronAPI,
   FfmpegCheckResult,
   JpegBytes
-} from '../../shared/types'
-import { useStore } from './store'
+} from '../../src/shared/types'
+import { useStore } from '../../src/renderer/src/store'
 
 // The rejection paths log on purpose, so they're tested here rather than in
 // the component tests, which fail on any console.error

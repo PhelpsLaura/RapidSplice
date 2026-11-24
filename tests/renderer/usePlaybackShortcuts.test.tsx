@@ -9,7 +9,7 @@ import {
   type MockInstance
 } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
-import { usePlaybackShortcuts } from './usePlaybackShortcuts'
+import { usePlaybackShortcuts } from '../../src/renderer/src/usePlaybackShortcuts'
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>

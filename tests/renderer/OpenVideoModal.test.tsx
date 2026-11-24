@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import OpenVideoModal from './OpenVideoModal'
+import OpenVideoModal from '../../src/renderer/src/OpenVideoModal'
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>

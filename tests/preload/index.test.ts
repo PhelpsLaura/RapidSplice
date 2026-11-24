@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest'
-import type { AbsolutePath, ClipId, ElectronAPI, ExportJob, ExportProgress } from '../shared/types'
-import { IPC } from '../shared/ipc'
+import type {
+  AbsolutePath,
+  ClipId,
+  ElectronAPI,
+  ExportJob,
+  ExportProgress
+} from '../../src/shared/types'
+import { IPC } from '../../src/shared/ipc'
 
 // Holds the object the preload passes to contextBridge. Stored by a plain
 // function, not read from mock.calls, since Vitest clears calls before each test.
@@ -28,7 +34,7 @@ function getApi(): ElectronAPI {
 
 describe('preload', () => {
   beforeAll(async () => {
-    await import('./index')
+    await import('../../src/preload/index')
   })
 
   it('exposes exactly the ElectronAPI methods plus platform', () => {

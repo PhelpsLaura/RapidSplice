@@ -14,7 +14,7 @@ import {
   runningProcessCount,
   type ProcessOutcome,
   type RunOptions
-} from './runProcess'
+} from '../../src/main/runProcess'
 
 // The real spawn, wrapped so tests can reach the ChildProcess that
 // runProcess keeps to itself

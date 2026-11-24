@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
+import {
+  limitConcurrency,
+  QueueClosedError,
+  TaskAbortedError
+} from '../../src/main/limitConcurrency'
 
 // A task the test settles by hand, recording when it starts
 function controlled<T>(): {

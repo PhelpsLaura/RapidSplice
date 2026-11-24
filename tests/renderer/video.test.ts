@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { loadDuration } from './video'
+import { loadDuration } from '../../src/renderer/src/video'
 
 const URL = 'media://local/%2Fclip.mp4'
 

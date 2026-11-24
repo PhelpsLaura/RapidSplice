@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { AbsolutePath } from '../../shared/types'
-import { fileName } from './fileName'
+import type { AbsolutePath } from '../../src/shared/types'
+import { fileName } from '../../src/renderer/src/fileName'
 
 describe('fileName', () => {
   it('reads a macOS path', () => {

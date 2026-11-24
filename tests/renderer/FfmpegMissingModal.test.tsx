@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
-import type { FfmpegCheckResult } from '../../shared/types'
-import FfmpegMissingModal from './FfmpegMissingModal'
+import type { FfmpegCheckResult } from '../../src/shared/types'
+import FfmpegMissingModal from '../../src/renderer/src/FfmpegMissingModal'
 
 const bothMissing: FfmpegCheckResult = { ffmpeg: { found: false }, ffprobe: false }
 

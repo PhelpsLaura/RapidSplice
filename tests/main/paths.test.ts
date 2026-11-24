@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { resolve } from 'path'
-import { toAbsolutePath } from './paths'
+import { toAbsolutePath } from '../../src/main/paths'
 
 // Expected values go through `resolve` so the tests pass on Windows too, where
 // `/Users/me/in.mp4` resolves to `C:\Users\me\in.mp4`.

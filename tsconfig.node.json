@@ -5,7 +5,9 @@
     "vitest.config.*",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "tests/main/**/*",
+    "tests/preload/**/*"
   ],
   "compilerOptions": {
     "composite": true,

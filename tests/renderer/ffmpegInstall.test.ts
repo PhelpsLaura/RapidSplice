@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { installInstructions } from './ffmpegInstall'
+import { installInstructions } from '../../src/renderer/src/ffmpegInstall'
 
 describe('installInstructions', () => {
   it('uses Homebrew on macOS, with a note', () => {

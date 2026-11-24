@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import MarkControls from './MarkControls'
+import MarkControls from '../../src/renderer/src/MarkControls'
 
 const TOOLTIP = 'Out point must be at least 0.01s after In point'
 

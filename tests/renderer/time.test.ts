@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatClockTime, formatDuration, formatTimestamp } from './time'
+import { formatClockTime, formatDuration, formatTimestamp } from '../../src/renderer/src/time'
 
 describe('formatTimestamp', () => {
   it('formats zero', () => {

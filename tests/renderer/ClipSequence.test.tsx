@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
-import type { AbsolutePath, Clip, ClipId } from '../../shared/types'
-import ClipSequence from './ClipSequence'
-import { fileName } from './fileName'
-import { useStore, type Thumbnail } from './store'
+import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
+import ClipSequence from '../../src/renderer/src/ClipSequence'
+import { fileName } from '../../src/renderer/src/fileName'
+import { useStore, type Thumbnail } from '../../src/renderer/src/store'
 
 // Each card calls fileName once per render, so its calls count card renders
-vi.mock('./fileName', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./fileName')>()
+vi.mock('../../src/renderer/src/fileName', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/renderer/src/fileName')>()
   return { fileName: vi.fn(actual.fileName) }
 })
 

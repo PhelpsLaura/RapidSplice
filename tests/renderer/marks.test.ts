@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canSwap, isValidRange } from './marks'
+import { canSwap, isValidRange } from '../../src/renderer/src/marks'
 
 describe('isValidRange', () => {
   it('is valid when In is before Out', () => {

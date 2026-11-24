@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AbsolutePath } from '../shared/types'
+import type { AbsolutePath } from '../../src/shared/types'
 import {
   CHECK_TIMEOUT_MS,
   THUMBNAIL_TIMEOUT_MS,
@@ -16,11 +16,11 @@ import {
   requestThumbnail,
   resetThumbnailQueue,
   withMacInstallDirs
-} from './ffmpeg'
-import { allowFile, resetOpenedFiles } from './openedFiles'
-import { runProcess, type ProcessOutcome, type RunningProcess } from './runProcess'
+} from '../../src/main/ffmpeg'
+import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
+import { runProcess, type ProcessOutcome, type RunningProcess } from '../../src/main/runProcess'
 
-vi.mock('./runProcess')
+vi.mock('../../src/main/runProcess')
 
 // clearMocks keeps implementations, so one test's outcomes would otherwise
 // leak into a later test that forgets to set its own. The opened files and

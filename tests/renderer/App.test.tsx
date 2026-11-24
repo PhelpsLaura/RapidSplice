@@ -1,11 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
-import type { AbsolutePath, ElectronAPI, FfmpegCheckResult, JpegBytes } from '../../shared/types'
-import App from './App'
-import { useStore } from './store'
-import { loadDuration } from './video'
+import type {
+  AbsolutePath,
+  ElectronAPI,
+  FfmpegCheckResult,
+  JpegBytes
+} from '../../src/shared/types'
+import App from '../../src/renderer/src/App'
+import { useStore } from '../../src/renderer/src/store'
+import { loadDuration } from '../../src/renderer/src/video'
 
-vi.mock('./video')
+vi.mock('../../src/renderer/src/video')
 
 const bothFound: FfmpegCheckResult = { ffmpeg: { found: true, version: '9.0.2' }, ffprobe: true }
 const ffmpegMissing: FfmpegCheckResult = { ffmpeg: { found: false }, ffprobe: true }

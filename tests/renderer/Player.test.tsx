@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { AbsolutePath } from '../../shared/types'
-import { toMediaUrl } from '../../shared/media'
-import Player from './Player'
+import type { AbsolutePath } from '../../src/shared/types'
+import { toMediaUrl } from '../../src/shared/media'
+import Player from '../../src/renderer/src/Player'
 
 const FILE = '/Users/me/recording.mp4' as AbsolutePath
 

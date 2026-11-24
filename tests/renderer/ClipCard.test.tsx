@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { AbsolutePath, Clip, ClipId } from '../../shared/types'
-import ClipCard from './ClipCard'
-import type { Thumbnail } from './store'
+import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
+import ClipCard from '../../src/renderer/src/ClipCard'
+import type { Thumbnail } from '../../src/renderer/src/store'
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>

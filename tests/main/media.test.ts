@@ -3,11 +3,11 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import type { AbsolutePath } from '../shared/types'
-import { toMediaUrl } from '../shared/media'
-import { handleMediaRequest, parseRange } from './media'
-import { allowFile, resetOpenedFiles } from './openedFiles'
-import { toAbsolutePath } from './paths'
+import type { AbsolutePath } from '../../src/shared/types'
+import { toMediaUrl } from '../../src/shared/media'
+import { handleMediaRequest, parseRange } from '../../src/main/media'
+import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
+import { toAbsolutePath } from '../../src/main/paths'
 
 // The real module is the path to the Electron binary; only scheme registration
 // uses `protocol`, and these tests don't
