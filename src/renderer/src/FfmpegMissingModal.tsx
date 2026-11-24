@@ -43,7 +43,7 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
         </div>
         <h2 id="ffmpeg-missing-title">{title}</h2>
         <p>
-          SuperFastEditor uses ffmpeg to cut and join video. Both <code>ffmpeg</code> and{' '}
+          Rapid Splice uses ffmpeg to cut and join video. Both <code>ffmpeg</code> and{' '}
           <code>ffprobe</code> must be installed and on your PATH.
         </p>
         <div className="status-check-list">

@@ -1,4 +1,4 @@
-# superfasteditor
+# Rapid Splice
 
 An Electron application with React and TypeScript
 
