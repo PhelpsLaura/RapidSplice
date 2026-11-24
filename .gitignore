@@ -9,3 +9,4 @@ mockup/
 wireframe/
 .claude/
 prompt.md
+*.tsbuildinfo
