@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { limitConcurrency, QueueClosedError } from './limitConcurrency'
+import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
 
 // A task the test settles by hand, recording when it starts
 function controlled<T>(): {
@@ -109,6 +109,59 @@ describe('limitConcurrency', () => {
       const task = vi.fn(() => Promise.resolve('never'))
       await expect(run(task)).rejects.toBeInstanceOf(QueueClosedError)
       expect(task).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('abort', () => {
+    it('takes a queued task out of the queue without starting it', async () => {
+      const { run } = limitConcurrency(1)
+      const first = controlled<string>()
+      const aborted = controlled<string>()
+      const after = controlled<string>()
+      const controller = new AbortController()
+      void run(first.task)
+      const abortedResult = run(aborted.task, { signal: controller.signal })
+      void run(after.task)
+      await flush()
+
+      controller.abort()
+      await expect(abortedResult).rejects.toBeInstanceOf(TaskAbortedError)
+
+      // The next queued task takes its turn
+      first.resolve('first')
+      await flush()
+      expect(aborted.started()).toBe(false)
+      expect(after.started()).toBe(true)
+    })
+
+    it('rejects at once without starting a task whose signal has already aborted', async () => {
+      const { run } = limitConcurrency(2)
+      const task = vi.fn(() => Promise.resolve('never'))
+      await expect(run(task, { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
+        TaskAbortedError
+      )
+      expect(task).not.toHaveBeenCalled()
+    })
+
+    it('leaves a running task to settle on its own', async () => {
+      const { run } = limitConcurrency(1)
+      const task = controlled<string>()
+      const controller = new AbortController()
+      const result = run(task.task, { signal: controller.signal })
+      await flush()
+      controller.abort()
+      task.resolve('done')
+      await expect(result).resolves.toBe('done')
+    })
+
+    it('rejects with QueueClosedError, not TaskAbortedError, when closed before the abort', async () => {
+      const { run, close } = limitConcurrency(1)
+      void run(controlled<string>().task)
+      const controller = new AbortController()
+      const queued = run(controlled<string>().task, { signal: controller.signal })
+      close()
+      controller.abort()
+      await expect(queued).rejects.toBeInstanceOf(QueueClosedError)
     })
   })
 })

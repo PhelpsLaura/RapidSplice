@@ -4,12 +4,16 @@ import type { AbsolutePath } from '../shared/types'
 import {
   CHECK_TIMEOUT_MS,
   THUMBNAIL_TIMEOUT_MS,
+  cancelThumbnail,
+  cancelWindowThumbnails,
   checkFfmpeg,
   closeThumbnailQueue,
   extractThumbnail,
+  parseClipId,
   parseFfmpegVersion,
   parseThumbnailArgs,
   queueThumbnail,
+  requestThumbnail,
   resetThumbnailQueue,
   withMacInstallDirs
 } from './ffmpeg'
@@ -168,9 +172,19 @@ describe('extractThumbnail', () => {
         'mjpeg',
         '-'
       ],
-      { timeoutMs: THUMBNAIL_TIMEOUT_MS }
+      { timeoutMs: THUMBNAIL_TIMEOUT_MS, signal: undefined }
     )
     expect(THUMBNAIL_TIMEOUT_MS).toBe(15_000)
+  })
+
+  it('passes the abort signal on to runProcess', async () => {
+    mockOutcome(jpegExit(0, JPEG))
+    const { signal } = new AbortController()
+    await extractThumbnail(VIDEO, 1, signal)
+    expect(vi.mocked(runProcess).mock.calls[0][2]).toEqual({
+      timeoutMs: THUMBNAIL_TIMEOUT_MS,
+      signal
+    })
   })
 
   it('writes a tiny time in fixed decimals, never in exponent form', async () => {
@@ -180,11 +194,16 @@ describe('extractThumbnail', () => {
     expect(args[args.indexOf('-ss') + 1]).toBe('0.000000')
   })
 
-  it('returns the JPEG bytes as a data URL', async () => {
-    mockOutcome(jpegExit(0, JPEG))
-    expect(await extractThumbnail(VIDEO, 1)).toBe(
-      `data:image/jpeg;base64,${JPEG.toString('base64')}`
-    )
+  it('returns the JPEG bytes in an array of their own', async () => {
+    // A view into a larger buffer, as Node's pooled Buffers can be
+    const pooled = Buffer.concat([Buffer.from('before'), JPEG, Buffer.from('after')])
+    const view = pooled.subarray(6, 6 + JPEG.length)
+    mockOutcome(jpegExit(0, view))
+    const bytes = await extractThumbnail(VIDEO, 1)
+    expect(bytes).toBeInstanceOf(Uint8Array)
+    expect(Buffer.from(bytes!)).toEqual(JPEG)
+    // IPC sends the whole underlying buffer, so it must hold only the JPEG
+    expect(bytes!.buffer.byteLength).toBe(JPEG.length)
   })
 
   it.each<[string, ProcessOutcome]>([
@@ -207,34 +226,58 @@ describe('extractThumbnail', () => {
   })
 })
 
+describe('parseClipId', () => {
+  it('accepts a nanoid', () => {
+    expect(parseClipId('V1StGXR8_Z5jdHi6B-myT')).toBe('V1StGXR8_Z5jdHi6B-myT')
+  })
+
+  it.each<[string, unknown]>([
+    ['an empty string', ''],
+    ['a string over 64 characters', 'a'.repeat(65)],
+    ['other characters', 'a/b'],
+    ['a number', 42],
+    ['undefined', undefined]
+  ])('rejects %s', (_, value) => {
+    expect(parseClipId(value)).toBeNull()
+  })
+})
+
 describe('parseThumbnailArgs', () => {
   const OPENED = '/Users/me/first.mp4'
+  const ID = 'clip-1'
   beforeEach(() => {
     allowFile(OPENED as AbsolutePath)
   })
 
-  it('accepts an opened file and time 0', () => {
-    expect(parseThumbnailArgs([OPENED, 0])).toEqual({ sourceFile: OPENED, time: 0 })
+  it('accepts a clip id, an opened file and time 0', () => {
+    expect(parseThumbnailArgs([ID, OPENED, 0])).toEqual({
+      clipId: ID,
+      sourceFile: OPENED,
+      time: 0
+    })
   })
 
   it('accepts an opened file named with a path that normalizes to it', () => {
-    expect(parseThumbnailArgs(['/Users/me/../me/first.mp4', 12.5])).toEqual({
+    expect(parseThumbnailArgs([ID, '/Users/me/../me/first.mp4', 12.5])).toEqual({
+      clipId: ID,
       sourceFile: OPENED,
       time: 12.5
     })
   })
 
   it.each<[string, unknown[]]>([
-    ['a file that was not opened', ['/Users/me/other.mp4', 1]],
-    ['a relative path', ['first.mp4', 1]],
-    ['a non-string path', [42, 1]],
-    ['a negative time', [OPENED, -1]],
-    ['a NaN time', [OPENED, NaN]],
-    ['an infinite time', [OPENED, Infinity]],
-    ['a string time', [OPENED, '1']],
+    ['a bad clip id', ['a/b', OPENED, 1]],
+    ['a non-string clip id', [1, OPENED, 1]],
+    ['a file that was not opened', [ID, '/Users/me/other.mp4', 1]],
+    ['a relative path', [ID, 'first.mp4', 1]],
+    ['a non-string path', [ID, 42, 1]],
+    ['a negative time', [ID, OPENED, -1]],
+    ['a NaN time', [ID, OPENED, NaN]],
+    ['an infinite time', [ID, OPENED, Infinity]],
+    ['a string time', [ID, OPENED, '1']],
     ['no arguments', []],
-    ['one argument', [OPENED]],
-    ['three arguments', [OPENED, 1, 2]]
+    ['the old two arguments', [OPENED, 1]],
+    ['four arguments', [ID, OPENED, 1, 2]]
   ])('rejects %s', (_, args) => {
     expect(parseThumbnailArgs(args)).toBeNull()
   })
@@ -245,14 +288,121 @@ describe('queueThumbnail', () => {
 
   it('extracts through the queue', async () => {
     vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
-    expect(await queueThumbnail(VIDEO, 1)).toBe(
-      `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}`
-    )
+    expect(Buffer.from((await queueThumbnail(VIDEO, 1))!)).toEqual(Buffer.from('jpeg'))
+  })
+
+  it('returns null without starting ffmpeg when aborted while queued', async () => {
+    untilAborted()
+    void queueThumbnail(VIDEO, 1)
+    void queueThumbnail(VIDEO, 2)
+    const controller = new AbortController()
+    const queued = queueThumbnail(VIDEO, 3, controller.signal)
+    controller.abort()
+    expect(await queued).toBeNull()
+    expect(runProcess).toHaveBeenCalledTimes(2)
   })
 
   it('returns null without starting ffmpeg once the queue is closed', async () => {
     closeThumbnailQueue()
     expect(await queueThumbnail(VIDEO, 1)).toBeNull()
     expect(runProcess).not.toHaveBeenCalled()
+  })
+})
+
+// Each ffmpeg runs until its abort signal fires, then ends `cancelled`
+function untilAborted(): void {
+  vi.mocked(runProcess).mockImplementation((_command, _args, options) => ({
+    done: new Promise<ProcessOutcome>((resolve) => {
+      options?.signal?.addEventListener('abort', () => resolve({ kind: 'cancelled' }))
+    }),
+    kill: () => {}
+  }))
+}
+
+// Lets settled promises' callbacks run
+function flush(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+describe('requestThumbnail', () => {
+  const VIDEO = '/Users/me/first.mp4' as AbsolutePath
+  const times = (): unknown[] =>
+    vi.mocked(runProcess).mock.calls.map(([, args]) => args[args.indexOf('-ss') + 1])
+
+  beforeEach(() => {
+    untilAborted()
+  })
+
+  it('extracts the frame', async () => {
+    vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
+    expect(Buffer.from((await requestThumbnail(1, 'a', VIDEO, 1))!)).toEqual(Buffer.from('jpeg'))
+  })
+
+  it("cancelThumbnail kills a running request's ffmpeg, which frees its slot", async () => {
+    const a = requestThumbnail(1, 'a', VIDEO, 1)
+    void requestThumbnail(1, 'b', VIDEO, 2)
+    void requestThumbnail(1, 'c', VIDEO, 3)
+    await flush()
+    expect(times()).toEqual(['1.000000', '2.000000'])
+
+    cancelThumbnail(1, 'a')
+    expect(await a).toBeNull()
+    await flush()
+    expect(times()).toEqual(['1.000000', '2.000000', '3.000000'])
+  })
+
+  it('cancelThumbnail takes a queued request out without starting ffmpeg', async () => {
+    void requestThumbnail(1, 'a', VIDEO, 1)
+    void requestThumbnail(1, 'b', VIDEO, 2)
+    const c = requestThumbnail(1, 'c', VIDEO, 3)
+    void requestThumbnail(1, 'd', VIDEO, 4)
+    await flush()
+
+    cancelThumbnail(1, 'c')
+    expect(await c).toBeNull()
+    cancelThumbnail(1, 'a')
+    await flush()
+    expect(times()).toEqual(['1.000000', '2.000000', '4.000000'])
+  })
+
+  it("cancelThumbnail only stops that window's request for that clip", async () => {
+    vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
+    const sameClipOtherWindow = requestThumbnail(2, 'a', VIDEO, 1)
+    const otherClip = requestThumbnail(1, 'b', VIDEO, 2)
+    cancelThumbnail(1, 'a')
+    expect(await sameClipOtherWindow).not.toBeNull()
+    expect(await otherClip).not.toBeNull()
+  })
+
+  it("cancelWindowThumbnails stops all of one window's requests, running and queued", async () => {
+    const one = [1, 2, 3].map((t) => requestThumbnail(1, `c${t}`, VIDEO, t))
+    const two = requestThumbnail(2, 'c9', VIDEO, 9)
+    await flush()
+
+    cancelWindowThumbnails(1)
+    expect(await Promise.all(one)).toEqual([null, null, null])
+    await flush()
+    // Window 2's request takes a freed slot; window 1's queued one never ran
+    expect(times()).toEqual(['1.000000', '2.000000', '9.000000'])
+    cancelWindowThumbnails(2)
+    expect(await two).toBeNull()
+  })
+
+  it('a second request for the same clip cancels the first', async () => {
+    const first = requestThumbnail(1, 'a', VIDEO, 1)
+    const second = requestThumbnail(1, 'a', VIDEO, 2)
+    expect(await first).toBeNull()
+    // The first's cleanup doesn't remove the second, so it can still be cancelled
+    await flush()
+    cancelThumbnail(1, 'a')
+    expect(await second).toBeNull()
+  })
+
+  it('cancelling an unknown or finished request does nothing', async () => {
+    vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
+    await requestThumbnail(1, 'a', VIDEO, 1)
+    expect(() => cancelThumbnail(1, 'a')).not.toThrow()
+    expect(() => cancelThumbnail(3, 'zzz')).not.toThrow()
+    expect(() => cancelWindowThumbnails(3)).not.toThrow()
   })
 })

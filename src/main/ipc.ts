@@ -2,7 +2,14 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } fro
 import type { ExportProgress } from '../shared/types'
 import { IPC, type InvokeMethod, type InvokeResult } from '../shared/ipc'
 import { showOpenVideoDialog } from './dialogs'
-import { checkFfmpeg, parseThumbnailArgs, queueThumbnail } from './ffmpeg'
+import {
+  cancelThumbnail,
+  cancelWindowThumbnails,
+  checkFfmpeg,
+  parseClipId,
+  parseThumbnailArgs,
+  requestThumbnail
+} from './ffmpeg'
 
 // One handler per invoke method; a missing handler or a wrong result type
 // fails to compile. `args` is `unknown[]` because ipcMain.handle types it as
@@ -17,7 +24,20 @@ type Handlers = {
   ) => InvokeResult<M> | Promise<InvokeResult<M>>
 }
 
-// Apart from openFile, checkFfmpeg and getThumbnail, stubs for now. Later
+// Cancels the window's thumbnail requests when it leaves the page that made
+// them (a reload, or any other navigation) or closes. Call once per window,
+// when it's created.
+export function cancelThumbnailsOnUnload(sender: WebContents): void {
+  // Read now: a destroyed WebContents' properties can't be read
+  const windowId = sender.id
+  sender.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) cancelWindowThumbnails(windowId)
+  })
+  sender.on('render-process-gone', () => cancelWindowThumbnails(windowId))
+  sender.once('destroyed', () => cancelWindowThumbnails(windowId))
+}
+
+// Apart from openFile, checkFfmpeg and the thumbnail methods, stubs for now. Later
 // subtasks replace each one with real logic; inputs are ignored until then.
 const handlers: Handlers = {
   // The window that asked, so the dialog is a sheet on it on macOS
@@ -28,9 +48,15 @@ const handlers: Handlers = {
 
   checkFfmpeg: () => checkFfmpeg(),
 
-  getThumbnail: (args) => {
+  getThumbnail: (args, event) => {
     const parsed = parseThumbnailArgs(args)
-    return parsed === null ? null : queueThumbnail(parsed.sourceFile, parsed.time)
+    if (parsed === null) return null
+    return requestThumbnail(event.sender.id, parsed.clipId, parsed.sourceFile, parsed.time)
+  },
+
+  cancelThumbnail: (args, event) => {
+    const clipId = args.length === 1 ? parseClipId(args[0]) : null
+    if (clipId !== null) cancelThumbnail(event.sender.id, clipId)
   },
 
   // Subtask 8

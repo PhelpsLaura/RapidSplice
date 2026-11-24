@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
-import type { AbsolutePath, ElectronAPI, FfmpegCheckResult, JpegDataUrl } from '../../shared/types'
+import type { AbsolutePath, ElectronAPI, FfmpegCheckResult, JpegBytes } from '../../shared/types'
 import App from './App'
 import { useStore } from './store'
 import { loadDuration } from './video'
@@ -18,6 +18,7 @@ const CANT_PLAY_NOTES = "Can't play notes.txt. Choose a different file."
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
 const openFile = vi.fn<ElectronAPI['openFile']>()
 const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
+const cancelThumbnail = vi.fn<ElectronAPI['cancelThumbnail']>()
 const probe = vi.mocked(loadDuration)
 
 // React reports act() warnings through console.error; fail on any of them
@@ -32,6 +33,8 @@ beforeEach(() => {
   getThumbnail.mockReset()
   // Pending unless a test says otherwise, so no result lands outside act()
   getThumbnail.mockReturnValue(new Promise(() => {}))
+  cancelThumbnail.mockReset()
+  cancelThumbnail.mockResolvedValue(undefined)
   probe.mockReset()
   consoleError = vi.spyOn(console, 'error')
   // jsdom doesn't implement playback and reports it through console.error
@@ -42,10 +45,14 @@ beforeEach(() => {
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
   // jsdom has no scrollIntoView; the clip row calls it on each added card
   Element.prototype.scrollIntoView = vi.fn()
-  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'openFile' | 'getThumbnail' | 'platform'> = {
+  const api: Pick<
+    ElectronAPI,
+    'checkFfmpeg' | 'openFile' | 'getThumbnail' | 'cancelThumbnail' | 'platform'
+  > = {
     checkFfmpeg,
     openFile,
     getThumbnail,
+    cancelThumbnail,
     platform: 'darwin'
   }
   window.api = api as ElectronAPI
@@ -138,7 +145,7 @@ function addClipAt(inPoint: number, outPoint: number): void {
   fireEvent.click(addClipButton())
 }
 
-const URL_A = 'data:image/jpeg;base64,AAAA' as JpegDataUrl
+const JPEG: JpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
 
 describe('App', () => {
   it('shows no modal while the check is running', () => {
@@ -378,21 +385,21 @@ describe('App', () => {
   it('adds a card that shows loading, then the thumbnail', async () => {
     await renderReady()
     await openFromModal(FIRST, 120)
-    const thumbnail = deferred<JpegDataUrl | null>()
+    const thumbnail = deferred<JpegBytes | null>()
     getThumbnail.mockReturnValueOnce(thumbnail.promise)
     expect(cards()).toHaveLength(0)
 
     addClipAt(12, 50)
-    expect(getThumbnail).toHaveBeenCalledWith(FIRST, 12)
+    expect(getThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0].id, FIRST, 12)
     expect(cards()).toHaveLength(1)
     expect(within(cards()[0]).getByText('loading…')).toBeInTheDocument()
     expect(document.querySelector('.sequence-count')).toHaveTextContent('1 clip · 38s total')
 
-    thumbnail.resolve(URL_A)
+    thumbnail.resolve(JPEG)
     await settle()
     expect(within(cards()[0]).getByRole('img', { name: 'Frame at 00:00:12' })).toHaveAttribute(
       'src',
-      URL_A
+      'blob:test-1'
     )
   })
 
@@ -408,8 +415,11 @@ describe('App', () => {
     fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Move clip right' }))
     expect(times()).toEqual(['00:00:30 → 00:00:40', '00:00:10 → 00:00:20'])
 
+    const deleted = useStore.getState().clips[0].id
     fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Delete clip' }))
     expect(times()).toEqual(['00:00:10 → 00:00:20'])
+    // Its thumbnail was still loading
+    expect(cancelThumbnail).toHaveBeenCalledWith(deleted)
     expect(useStore.getState().clips).toHaveLength(1)
     expect(Object.keys(useStore.getState().thumbnails)).toEqual([useStore.getState().clips[0].id])
   })

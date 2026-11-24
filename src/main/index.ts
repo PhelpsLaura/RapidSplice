@@ -2,7 +2,7 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { registerIpcHandlers } from './ipc'
+import { cancelThumbnailsOnUnload, registerIpcHandlers } from './ipc'
 import { killAllProcesses } from './runProcess'
 import { closeThumbnailQueue, withMacInstallDirs } from './ffmpeg'
 import { handleMediaProtocol, registerMediaScheme } from './media'
@@ -63,6 +63,8 @@ function createWindow(): void {
   mainWindow.webContents.on('will-navigate', (event) => {
     event.preventDefault()
   })
+
+  cancelThumbnailsOnUnload(mainWindow.webContents)
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.

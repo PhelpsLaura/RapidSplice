@@ -5,10 +5,7 @@
 export function formatTimestamp(seconds: number): string {
   const totalCs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) : 0
   const cs = totalCs % 100
-  const totalSeconds = Math.floor(totalCs / 100)
-  const s = totalSeconds % 60
-  const m = Math.floor(totalSeconds / 60) % 60
-  const h = Math.floor(totalSeconds / 3600)
+  const { h, m, s } = splitSeconds(Math.floor(totalCs / 100))
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}.${pad(cs, 2)}`
 }
 
@@ -17,10 +14,14 @@ export function formatTimestamp(seconds: number): string {
 // Negative, NaN and infinite input read 00:00:00.
 export function formatClockTime(seconds: number): string {
   const total = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
-  const s = total % 60
-  const m = Math.floor(total / 60) % 60
-  const h = Math.floor(total / 3600)
+  const { h, m, s } = splitSeconds(total)
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}`
+}
+
+// A whole, non-negative number of seconds as hours, minutes (0–59) and
+// seconds (0–59). Hours aren't capped.
+function splitSeconds(total: number): { h: number; m: number; s: number } {
+  return { h: Math.floor(total / 3600), m: Math.floor(total / 60) % 60, s: total % 60 }
 }
 
 function pad(n: number, width: number): string {
@@ -36,9 +37,7 @@ function pad(n: number, width: number): string {
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds)) return '0s'
   const total = Math.round(Math.abs(seconds))
-  const s = total % 60
-  const m = Math.floor(total / 60) % 60
-  const h = Math.floor(total / 3600)
+  const { h, m, s } = splitSeconds(total)
   const sign = seconds < 0 && total > 0 ? '−' : ''
   if (h > 0) return `${sign}${h}h ${m}m ${s}s`
   if (m > 0) return `${sign}${m}m ${s}s`

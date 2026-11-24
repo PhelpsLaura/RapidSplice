@@ -35,6 +35,7 @@ describe('preload', () => {
     expect(Object.keys(getApi()).sort()).toEqual(
       [
         'cancelExport',
+        'cancelThumbnail',
         'checkFfmpeg',
         'exportVideo',
         'getThumbnail',
@@ -59,7 +60,8 @@ describe('preload', () => {
     await api.openFile()
     await api.saveFile()
     await api.checkFfmpeg()
-    await api.getThumbnail(input, 2.5)
+    await api.getThumbnail('a' as ClipId, input, 2.5)
+    await api.cancelThumbnail('a' as ClipId)
     await api.exportVideo(job)
     await api.cancelExport()
     await api.showInFolder(output)
@@ -68,7 +70,8 @@ describe('preload', () => {
       [IPC.openFile],
       [IPC.saveFile],
       [IPC.checkFfmpeg],
-      [IPC.getThumbnail, input, 2.5],
+      [IPC.getThumbnail, 'a', input, 2.5],
+      [IPC.cancelThumbnail, 'a'],
       [IPC.exportVideo, job],
       [IPC.cancelExport],
       [IPC.showInFolder, output]

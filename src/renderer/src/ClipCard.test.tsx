@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { AbsolutePath, Clip, ClipId, JpegDataUrl } from '../../shared/types'
+import type { AbsolutePath, Clip, ClipId } from '../../shared/types'
 import ClipCard from './ClipCard'
 import type { Thumbnail } from './store'
 
@@ -25,14 +25,13 @@ const clip: Clip = {
   startTime: 12.4,
   endTime: 50.3
 }
-const URL_A = 'data:image/jpeg;base64,AAAA' as JpegDataUrl
+const URL_A = 'blob:test-a'
 
 function renderCard(options: { thumbnail?: Thumbnail; isFirst?: boolean; isLast?: boolean } = {}): {
-  onMoveLeft: () => void
-  onMoveRight: () => void
-  onRemove: () => void
+  onMove: (id: ClipId, direction: -1 | 1) => void
+  onRemove: (id: ClipId) => void
 } {
-  const callbacks = { onMoveLeft: vi.fn(), onMoveRight: vi.fn(), onRemove: vi.fn() }
+  const callbacks = { onMove: vi.fn(), onRemove: vi.fn() }
   render(
     <ClipCard
       clip={clip}
@@ -111,13 +110,16 @@ describe('ClipCard', () => {
     expect(remove()).toBeEnabled()
   })
 
-  it('calls back once for each button', () => {
-    const { onMoveLeft, onMoveRight, onRemove } = renderCard()
+  it('calls back once for each button with the clip id', () => {
+    const { onMove, onRemove } = renderCard()
     fireEvent.click(left())
-    expect(onMoveLeft).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenLastCalledWith('a', -1)
     fireEvent.click(right())
-    expect(onMoveRight).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledTimes(2)
+    expect(onMove).toHaveBeenLastCalledWith('a', 1)
     fireEvent.click(remove())
     expect(onRemove).toHaveBeenCalledTimes(1)
+    expect(onRemove).toHaveBeenCalledWith('a')
   })
 })

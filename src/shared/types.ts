@@ -8,8 +8,9 @@ export type ClipId = string & { readonly __brand: 'ClipId' }
 // `unknown` and validates it before it becomes an AbsolutePath.
 export type AbsolutePath = string & { readonly __brand: 'AbsolutePath' }
 
-// A JPEG image encoded as a data URL, as returned for clip thumbnails
-export type JpegDataUrl = `data:image/jpeg;base64,${string}`
+// A clip thumbnail's JPEG file, as raw bytes. Sent over IPC as bytes, not as a
+// base64 string, and shown in the renderer through a Blob URL.
+export type JpegBytes = Uint8Array<ArrayBuffer>
 
 // A single trimmed segment from a source file
 export interface Clip {
@@ -49,7 +50,15 @@ export interface ElectronAPI {
   openFile: () => Promise<AbsolutePath | null>
   saveFile: () => Promise<AbsolutePath | null>
   checkFfmpeg: () => Promise<FfmpegCheckResult>
-  getThumbnail: (sourceFile: AbsolutePath, time: number) => Promise<JpegDataUrl | null>
+  // `clipId` names the request, so cancelThumbnail can stop it
+  getThumbnail: (
+    clipId: ClipId,
+    sourceFile: AbsolutePath,
+    time: number
+  ) => Promise<JpegBytes | null>
+  // Stops the clip's thumbnail request, queued or running; its getThumbnail
+  // resolves null. Does nothing if there is none.
+  cancelThumbnail: (clipId: ClipId) => Promise<void>
   exportVideo: (job: ExportJob) => Promise<ExportResult>
   cancelExport: () => Promise<void>
   onExportProgress: (cb: (progress: ExportProgress) => void) => () => void // returns unsub fn

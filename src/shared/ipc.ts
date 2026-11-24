@@ -17,6 +17,7 @@ export const IPC = {
   saveFile: 'dialog:save-file',
   checkFfmpeg: 'ffmpeg:check',
   getThumbnail: 'ffmpeg:thumbnail',
+  cancelThumbnail: 'ffmpeg:cancel-thumbnail',
   exportVideo: 'ffmpeg:export',
   cancelExport: 'ffmpeg:cancel-export',
   exportProgress: 'ffmpeg:export-progress',

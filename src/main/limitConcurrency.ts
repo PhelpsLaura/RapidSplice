@@ -7,10 +7,23 @@ export class QueueClosedError extends Error {
   }
 }
 
+// Thrown to a task whose signal aborts while it is queued, or had already
+// aborted when it was passed to `run`
+export class TaskAbortedError extends Error {
+  constructor() {
+    super('Task aborted')
+    this.name = 'TaskAbortedError'
+  }
+}
+
 export interface ConcurrencyLimit {
   // Runs `task` once fewer than `max` tasks are running; tasks start in the
   // order `run` was called. Settles with the task's own result or rejection.
-  run: <T>(task: () => Promise<T>) => Promise<T>
+  // If `signal` aborts while the task is queued, the task is taken out of the
+  // queue without starting and the call rejects with TaskAbortedError. Once
+  // the task has started, the queue ignores the signal: stopping it is up to
+  // the task (e.g. by passing the same signal on).
+  run: <T>(task: () => Promise<T>, options?: { signal?: AbortSignal }) => Promise<T>
   // Rejects every queued task with QueueClosedError without starting it, and
   // every later `run` the same way at once. Running tasks are left alone.
   close: () => void
@@ -34,11 +47,21 @@ export function limitConcurrency(max: number): ConcurrencyLimit {
     queue.shift()?.start()
   }
 
-  const run = <T>(task: () => Promise<T>): Promise<T> => {
+  const run = <T>(task: () => Promise<T>, options: { signal?: AbortSignal } = {}): Promise<T> => {
+    const { signal } = options
     if (closed) return Promise.reject(new QueueClosedError())
+    if (signal?.aborted) return Promise.reject(new TaskAbortedError())
     return new Promise<T>((resolve, reject) => {
-      queue.push({
+      // Only while queued: `start` and `reject` remove it
+      const onAbort = (): void => {
+        const index = queue.indexOf(queued)
+        if (index === -1) return
+        queue.splice(index, 1)
+        reject(new TaskAbortedError())
+      }
+      const queued: Queued = {
         start: () => {
+          signal?.removeEventListener('abort', onAbort)
           running++
           // A task that throws synchronously rejects like one that rejects.
           // The slot is freed however it ends.
@@ -53,8 +76,13 @@ export function limitConcurrency(max: number): ConcurrencyLimit {
             }
           })()
         },
-        reject
-      })
+        reject: (error) => {
+          signal?.removeEventListener('abort', onAbort)
+          reject(error)
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      queue.push(queued)
       next()
     })
   }

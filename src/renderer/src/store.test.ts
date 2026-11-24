@@ -4,7 +4,7 @@ import type {
   ClipId,
   ElectronAPI,
   FfmpegCheckResult,
-  JpegDataUrl
+  JpegBytes
 } from '../../shared/types'
 import { useStore } from './store'
 
@@ -15,16 +15,20 @@ const bothFound: FfmpegCheckResult = { ffmpeg: { found: true, version: '9.0.2' }
 
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
 const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
+const cancelThumbnail = vi.fn<ElectronAPI['cancelThumbnail']>()
 
 beforeEach(() => {
   // clearMocks keeps implementations, so one test's mock would leak into the next
   checkFfmpeg.mockReset()
   getThumbnail.mockReset()
+  cancelThumbnail.mockReset()
   // Pending unless a test says otherwise
   getThumbnail.mockReturnValue(new Promise(() => {}))
-  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'getThumbnail' | 'platform'> = {
+  cancelThumbnail.mockResolvedValue(undefined)
+  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'getThumbnail' | 'cancelThumbnail' | 'platform'> = {
     checkFfmpeg,
     getThumbnail,
+    cancelThumbnail,
     platform: 'darwin'
   }
   window.api = api as ElectronAPI
@@ -232,7 +236,7 @@ describe('clips', () => {
 
 describe('thumbnails', () => {
   const first = '/Users/me/first.mp4' as AbsolutePath
-  const URL_A = 'data:image/jpeg;base64,AAAA' as JpegDataUrl
+  const JPEG: JpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
 
   // A promise the test settles by hand
   function deferred<T>(): {
@@ -274,14 +278,23 @@ describe('thumbnails', () => {
     const id = addClipAt(30, 60)
     expect(useStore.getState().thumbnails).toEqual({ [id]: { status: 'loading' } })
     expect(getThumbnail).toHaveBeenCalledTimes(1)
-    expect(getThumbnail).toHaveBeenCalledWith(first, 30)
+    expect(getThumbnail).toHaveBeenCalledWith(id, first, 30)
   })
 
-  it('becomes ready with the URL', async () => {
-    getThumbnail.mockResolvedValueOnce(URL_A)
+  it('becomes ready with a Blob URL of the JPEG bytes', async () => {
+    getThumbnail.mockResolvedValueOnce(JPEG)
     const id = addClipAt(30, 60)
     await flush()
-    expect(useStore.getState().thumbnails[id]).toEqual({ status: 'ready', url: URL_A })
+    expect(useStore.getState().thumbnails[id]).toEqual({ status: 'ready', url: 'blob:test-1' })
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob
+    expect(blob.type).toBe('image/jpeg')
+    // jsdom's Blob has no arrayBuffer()
+    const bytes = await new Promise<ArrayBuffer>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as ArrayBuffer)
+      reader.readAsArrayBuffer(blob)
+    })
+    expect(new Uint8Array(bytes)).toEqual(JPEG)
   })
 
   it('becomes failed on null', async () => {
@@ -321,30 +334,72 @@ describe('thumbnails', () => {
     expect(getThumbnail).not.toHaveBeenCalled()
   })
 
-  it('removes the clip and its entry', async () => {
-    getThumbnail.mockResolvedValue(URL_A)
+  it('removes the clip and its entry, revoking a ready Blob URL without cancelling', async () => {
+    getThumbnail.mockResolvedValue(JPEG)
     const a = addClipAt(10, 20)
     const b = addClipAt(30, 40)
     await flush()
     useStore.getState().removeClip(a)
     expect(useStore.getState().clips.map((c) => c.id)).toEqual([b])
-    expect(useStore.getState().thumbnails).toEqual({ [b]: { status: 'ready', url: URL_A } })
+    expect(useStore.getState().thumbnails).toEqual({ [b]: { status: 'ready', url: 'blob:test-2' } })
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-1')
+    expect(cancelThumbnail).not.toHaveBeenCalled()
   })
 
-  it('adds no entry back when a thumbnail arrives after its clip was removed', async () => {
-    const pending = deferred<JpegDataUrl | null>()
+  it('cancels a loading thumbnail when its clip is removed', () => {
+    const a = addClipAt(10, 20)
+    addClipAt(30, 40)
+    useStore.getState().removeClip(a)
+    expect(cancelThumbnail).toHaveBeenCalledTimes(1)
+    expect(cancelThumbnail).toHaveBeenCalledWith(a)
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('neither cancels nor revokes when removing a clip whose thumbnail failed', async () => {
+    getThumbnail.mockResolvedValueOnce(null)
+    const id = addClipAt(10, 20)
+    await flush()
+    useStore.getState().removeClip(id)
+    expect(cancelThumbnail).not.toHaveBeenCalled()
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, () => void]>([
+    ['rejects', () => cancelThumbnail.mockRejectedValueOnce(new Error('IPC failed'))],
+    [
+      'throws',
+      () =>
+        cancelThumbnail.mockImplementationOnce(() => {
+          throw new Error('cancelThumbnail is not a function')
+        })
+    ]
+  ])('still removes the clip and logs when the cancel %s', async (_, fail) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fail()
+    const id = addClipAt(10, 20)
+    expect(() => useStore.getState().removeClip(id)).not.toThrow()
+    await flush()
+    expect(useStore.getState().clips).toEqual([])
+    expect(useStore.getState().thumbnails).toEqual({})
+    expect(consoleError).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds no entry back, and makes no Blob URL, when a thumbnail arrives after its clip was removed', async () => {
+    const pending = deferred<JpegBytes | null>()
     getThumbnail.mockReturnValueOnce(pending.promise)
     const id = addClipAt(10, 20)
     useStore.getState().removeClip(id)
-    pending.resolve(URL_A)
+    pending.resolve(JPEG)
     await flush()
     expect(useStore.getState().thumbnails).toEqual({})
     expect(useStore.getState().clips).toEqual([])
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
   it('adds no entry back when a request fails after its clip was removed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const pending = deferred<JpegDataUrl | null>()
+    const pending = deferred<JpegBytes | null>()
     getThumbnail.mockReturnValueOnce(pending.promise)
     const id = addClipAt(10, 20)
     useStore.getState().removeClip(id)

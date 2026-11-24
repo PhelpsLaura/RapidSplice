@@ -1,4 +1,5 @@
-import type { Clip } from '../../shared/types'
+import { memo } from 'react'
+import type { Clip, ClipId } from '../../shared/types'
 import { fileName } from './fileName'
 import type { Thumbnail } from './store'
 import { formatClockTime, formatDuration } from './time'
@@ -8,21 +9,22 @@ interface Props {
   thumbnail: Thumbnail
   isFirst: boolean
   isLast: boolean
-  onMoveLeft: () => void
-  onMoveRight: () => void
-  onRemove: () => void
+  // Called with the card's own clip id. Pass functions that don't change
+  // between renders (the store's actions): the card is memoised, so with
+  // stable props it re-renders only when its clip, thumbnail or position does.
+  onMove: (id: ClipId, direction: -1 | 1) => void
+  onRemove: (id: ClipId) => void
 }
 
 // One clip in the sequence: its thumbnail, filename, times, duration and the
 // move and delete buttons. `←` is disabled on the first card and `→` on the
 // last, rather than hidden, so every card keeps the same shape.
-function ClipCard({
+const ClipCard = memo(function ClipCard({
   clip,
   thumbnail,
   isFirst,
   isLast,
-  onMoveLeft,
-  onMoveRight,
+  onMove,
   onRemove
 }: Props): React.JSX.Element {
   const name = fileName(clip.sourceFile)
@@ -41,7 +43,7 @@ function ClipCard({
           className="clip-btn"
           aria-label="Move clip left"
           disabled={isFirst}
-          onClick={onMoveLeft}
+          onClick={() => onMove(clip.id, -1)}
         >
           <span aria-hidden="true">←</span>
         </button>
@@ -49,17 +51,21 @@ function ClipCard({
           className="clip-btn"
           aria-label="Move clip right"
           disabled={isLast}
-          onClick={onMoveRight}
+          onClick={() => onMove(clip.id, 1)}
         >
           <span aria-hidden="true">→</span>
         </button>
-        <button className="clip-btn-delete" aria-label="Delete clip" onClick={onRemove}>
+        <button
+          className="clip-btn-delete"
+          aria-label="Delete clip"
+          onClick={() => onRemove(clip.id)}
+        >
           <span aria-hidden="true">✕</span>
         </button>
       </div>
     </div>
   )
-}
+})
 
 function ClipThumb({
   thumbnail,

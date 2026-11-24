@@ -1,11 +1,12 @@
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
-import type { AbsolutePath, Clip, ClipId, FfmpegCheckResult, JpegDataUrl } from '../../shared/types'
+import type { AbsolutePath, Clip, ClipId, FfmpegCheckResult, JpegBytes } from '../../shared/types'
 import { canSwap, isValidRange } from './marks'
 
-// A clip's thumbnail, keyed by clip id in `thumbnails`
+// A clip's thumbnail, keyed by clip id in `thumbnails`. `url` is a Blob URL
+// for the JPEG bytes, made when they arrive and revoked when the clip is removed.
 export type Thumbnail =
-  { status: 'loading' } | { status: 'ready'; url: JpegDataUrl } | { status: 'failed' }
+  { status: 'loading' } | { status: 'ready'; url: string } | { status: 'failed' }
 
 // The editor's state. It has every field of the parent spec's Data Model
 // except `export`, which a later subtask adds.
@@ -47,7 +48,8 @@ interface Actions {
   // Swaps the clip with its left (-1) or right (1) neighbour. Does nothing for
   // an unknown id or a move off either end.
   moveClip: (id: ClipId, direction: -1 | 1) => void
-  // Removes the clip and its thumbnail. Does nothing for an unknown id.
+  // Removes the clip and its thumbnail. A loading thumbnail's request is
+  // cancelled; a ready one's Blob URL is revoked. Does nothing for an unknown id.
   removeClip: (id: ClipId) => void
 }
 
@@ -60,22 +62,39 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   let lastStored = 0
 
   // Sets a clip's thumbnail only while the clip still has an entry: a clip
-  // deleted while its thumbnail was loading must not get one back
-  const settleThumbnail = (id: ClipId, thumbnail: Thumbnail): void => {
+  // deleted while its thumbnail was loading must not get one back. The Blob
+  // URL is made only then, so there's never one that nothing will revoke.
+  const settleThumbnail = (id: ClipId, bytes: JpegBytes | null): void => {
     const { thumbnails } = get()
-    if (id in thumbnails) set({ thumbnails: { ...thumbnails, [id]: thumbnail } })
+    if (!(id in thumbnails)) return
+    const thumbnail: Thumbnail =
+      bytes === null
+        ? { status: 'failed' }
+        : { status: 'ready', url: URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })) }
+    set({ thumbnails: { ...thumbnails, [id]: thumbnail } })
   }
 
   // The `try` also catches a synchronous throw (e.g. getThumbnail missing from
   // window.api), so nothing escapes addClip or leaves the entry `loading`
   const requestThumbnail = async (clip: Clip): Promise<void> => {
     try {
-      const url = await window.api.getThumbnail(clip.sourceFile, clip.startTime)
-      settleThumbnail(clip.id, url === null ? { status: 'failed' } : { status: 'ready', url })
+      const bytes = await window.api.getThumbnail(clip.id, clip.sourceFile, clip.startTime)
+      settleThumbnail(clip.id, bytes)
     } catch (e) {
       // The handler never throws, but IPC itself can fail
       console.error('thumbnail request failed', e)
-      settleThumbnail(clip.id, { status: 'failed' })
+      settleThumbnail(clip.id, null)
+    }
+  }
+
+  // Frees the queue slot or ffmpeg process a removed clip's thumbnail holds.
+  // Nothing waits on it; a failure only leaves the extraction to finish, and
+  // its result is dropped by settleThumbnail.
+  const cancelThumbnailRequest = async (id: ClipId): Promise<void> => {
+    try {
+      await window.api.cancelThumbnail(id)
+    } catch (e) {
+      console.error('thumbnail cancel failed', e)
     }
   }
 
@@ -152,10 +171,13 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     removeClip: (id) => {
       const { clips, thumbnails } = get()
       if (!clips.some((c) => c.id === id)) return
+      const thumbnail = thumbnails[id]
       // A copy, so zustand sees a new object
       const rest = { ...thumbnails }
       delete rest[id]
       set({ clips: clips.filter((c) => c.id !== id), thumbnails: rest })
+      if (thumbnail?.status === 'loading') void cancelThumbnailRequest(id)
+      if (thumbnail?.status === 'ready') URL.revokeObjectURL(thumbnail.url)
     }
   }
 })

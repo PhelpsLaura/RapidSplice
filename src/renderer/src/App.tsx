@@ -12,7 +12,6 @@ function App(): React.JSX.Element {
   const ffmpeg = useStore((s) => s.ffmpeg)
   const player = useStore((s) => s.player)
   const clips = useStore((s) => s.clips)
-  const thumbnails = useStore((s) => s.thumbnails)
   // Actions never change, so these never cause a re-render. Each is selected
   // on its own: a selector returning a new object would loop re-rendering.
   const setInPoint = useStore((s) => s.setInPoint)
@@ -59,12 +58,7 @@ function App(): React.JSX.Element {
           onSwap={swapMarks}
           onAddClip={addClip}
         />
-        <ClipSequence
-          clips={clips}
-          thumbnails={thumbnails}
-          onMove={moveClip}
-          onRemove={removeClip}
-        />
+        <ClipSequence clips={clips} onMove={moveClip} onRemove={removeClip} />
       </div>
       {ffmpegMissing && (
         <FfmpegMissingModal

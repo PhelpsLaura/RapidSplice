@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type { Clip, ClipId } from '../../shared/types'
 import ClipCard from './ClipCard'
-import type { Thumbnail } from './store'
+import { useStore, type Thumbnail } from './store'
 import { formatDuration } from './time'
 
 interface Props {
   clips: Clip[]
-  thumbnails: Record<ClipId, Thumbnail>
   onMove: (id: ClipId, direction: -1 | 1) => void
   onRemove: (id: ClipId) => void
 }
@@ -22,8 +21,11 @@ function summary(clips: Clip[]): string {
 }
 
 // The row below the player: header, one card per clip in export order, and
-// the placeholder card at the right end
-function ClipSequence({ clips, thumbnails, onMove, onRemove }: Props): React.JSX.Element {
+// the placeholder card at the right end. Thumbnails come from the store here,
+// not through App, so a thumbnail arriving re-renders only this row, and of
+// its cards (memoised) only the one whose thumbnail changed.
+function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
+  const thumbnails = useStore((s) => s.thumbnails)
   const scrollRef = useRef<HTMLDivElement>(null)
   const previousLength = useRef(clips.length)
 
@@ -53,9 +55,8 @@ function ClipSequence({ clips, thumbnails, onMove, onRemove }: Props): React.JSX
             thumbnail={thumbnails[clip.id] ?? LOADING}
             isFirst={i === 0}
             isLast={i === clips.length - 1}
-            onMoveLeft={() => onMove(clip.id, -1)}
-            onMoveRight={() => onMove(clip.id, 1)}
-            onRemove={() => onRemove(clip.id)}
+            onMove={onMove}
+            onRemove={onRemove}
           />
         ))}
         <div className="clip-card-add">

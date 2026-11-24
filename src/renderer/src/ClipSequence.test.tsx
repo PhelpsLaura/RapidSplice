@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import type { AbsolutePath, Clip, ClipId } from '../../shared/types'
 import ClipSequence from './ClipSequence'
-import type { Thumbnail } from './store'
+import { fileName } from './fileName'
+import { useStore, type Thumbnail } from './store'
+
+// Each card calls fileName once per render, so its calls count card renders
+vi.mock('./fileName', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./fileName')>()
+  return { fileName: vi.fn(actual.fileName) }
+})
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>
@@ -11,6 +18,7 @@ const scrollIntoView = vi.fn<Element['scrollIntoView']>()
 beforeEach(() => {
   consoleError = vi.spyOn(console, 'error')
   Element.prototype.scrollIntoView = scrollIntoView
+  useStore.setState(useStore.getInitialState(), true)
 })
 afterEach(() => {
   // Restore even when the expect fails, or every later test inherits the spy
@@ -29,8 +37,13 @@ const A = makeClip('a', 'a.mp4', 12, 50) // 38s
 const B = makeClip('b', 'b.mp4', 124, 200) // 1m 16s
 const C = makeClip('c', 'c.mp4', 0, 20) // 20s
 
-function thumbnailsFor(clips: Clip[]): Record<ClipId, Thumbnail> {
-  return Object.fromEntries(clips.map((c) => [c.id, { status: 'loading' }]))
+// Thumbnails come from the store
+function setThumbnails(thumbnails: Record<string, Thumbnail>): void {
+  useStore.setState({ thumbnails: thumbnails as Record<ClipId, Thumbnail> })
+}
+
+function loadingFor(clips: Clip[]): void {
+  setThumbnails(Object.fromEntries(clips.map((c) => [c.id, { status: 'loading' }])))
 }
 
 function renderSequence(clips: Clip[]): {
@@ -41,15 +54,18 @@ function renderSequence(clips: Clip[]): {
   const onMove = vi.fn()
   const onRemove = vi.fn()
   const element = (list: Clip[]): React.JSX.Element => (
-    <ClipSequence
-      clips={list}
-      thumbnails={thumbnailsFor(list)}
-      onMove={onMove}
-      onRemove={onRemove}
-    />
+    <ClipSequence clips={list} onMove={onMove} onRemove={onRemove} />
   )
+  loadingFor(clips)
   const { rerender } = render(element(clips))
-  return { onMove, onRemove, rerender: (list) => rerender(element(list)) }
+  return {
+    onMove,
+    onRemove,
+    rerender: (list) => {
+      loadingFor(list)
+      rerender(element(list))
+    }
+  }
 }
 
 const count = (): string => document.querySelector('.sequence-count')?.textContent ?? ''
@@ -108,8 +124,31 @@ describe('ClipSequence', () => {
   })
 
   it('treats a missing thumbnail entry as loading', () => {
-    render(<ClipSequence clips={[A]} thumbnails={{}} onMove={vi.fn()} onRemove={vi.fn()} />)
+    render(<ClipSequence clips={[A]} onMove={vi.fn()} onRemove={vi.fn()} />)
     expect(screen.getByText('loading…')).toBeInTheDocument()
+  })
+
+  it("shows each card's thumbnail from the store as it changes", () => {
+    renderSequence([A, B])
+    act(() =>
+      setThumbnails({ a: { status: 'ready', url: 'blob:test-a' }, b: { status: 'failed' } })
+    )
+    const [first, second] = cards()
+    expect(within(first).getByRole('img')).toHaveAttribute('src', 'blob:test-a')
+    expect(second).toHaveTextContent('no thumb')
+  })
+
+  it('re-renders only the card whose thumbnail changed', () => {
+    renderSequence([A, B, C])
+    vi.mocked(fileName).mockClear()
+    // As the store does: a new map, with the other entries unchanged
+    act(() =>
+      setThumbnails({
+        ...useStore.getState().thumbnails,
+        b: { status: 'ready', url: 'blob:test-b' }
+      })
+    )
+    expect(vi.mocked(fileName).mock.calls).toEqual([[B.sourceFile]])
   })
 
   it('scrolls a newly added card into view', () => {

@@ -1,5 +1,5 @@
-import type { AbsolutePath, FfmpegCheckResult, JpegDataUrl } from '../shared/types'
-import { limitConcurrency, QueueClosedError } from './limitConcurrency'
+import type { AbsolutePath, FfmpegCheckResult, JpegBytes } from '../shared/types'
+import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
 import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 import { runProcess, type ProcessOutcome } from './runProcess'
@@ -59,8 +59,8 @@ export const THUMBNAIL_TIMEOUT_MS = 15_000
 // At most this many thumbnail extractions run at once; the rest wait in order
 export const THUMBNAIL_CONCURRENCY = 2
 
-// The frame at `time` as a 320px-wide JPEG, or null if anything went wrong.
-// Never throws or rejects.
+// The frame at `time` as a 320px-wide JPEG, or null if anything went wrong
+// or `signal` aborted (which kills ffmpeg). Never throws or rejects.
 //   -nostdin: runProcess gives it no stdin anyway; this makes that explicit.
 //   -loglevel error: stderr isn't shown, but keeps the collected tail small.
 //   reset_sar=1: uses the display aspect ratio, so a non-square-pixel source
@@ -68,8 +68,9 @@ export const THUMBNAIL_CONCURRENCY = 2
 //   toFixed(6): String() would write tiny times as `5e-7`, which -ss rejects.
 export async function extractThumbnail(
   sourceFile: AbsolutePath,
-  time: number
-): Promise<JpegDataUrl | null> {
+  time: number,
+  signal?: AbortSignal
+): Promise<JpegBytes | null> {
   const outcome = await runProcess(
     'ffmpeg',
     [
@@ -90,42 +91,97 @@ export async function extractThumbnail(
       'mjpeg',
       '-'
     ],
-    { timeoutMs: THUMBNAIL_TIMEOUT_MS }
+    { timeoutMs: THUMBNAIL_TIMEOUT_MS, signal }
   ).done
   // A time past the last frame gives no frame. ffmpeg exits non-zero then,
   // but that isn't documented, so an empty exit 0 is a failure too.
   if (!succeeded(outcome) || outcome.stdout.length === 0) return null
-  return `data:image/jpeg;base64,${outcome.stdout.toString('base64')}`
+  // A copy into its own ArrayBuffer: IPC sends a typed array's whole
+  // underlying buffer, and a Buffer may be a view into a larger shared one
+  return new Uint8Array(outcome.stdout)
 }
 
-// The renderer's `getThumbnail` arguments, or null unless they are a file
-// the user opened this session and a finite time >= 0. The allow list keeps
-// the renderer from reading frames of files the user never opened.
+// A clip id sent by the renderer, or null unless it looks like one. Only used
+// as a key for thumbnail requests, so the check just keeps it short and plain.
+export function parseClipId(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null
+}
+
+// The renderer's `getThumbnail` arguments, or null unless they are a clip id,
+// a file the user opened this session and a finite time >= 0. The allow list
+// keeps the renderer from reading frames of files the user never opened.
 export function parseThumbnailArgs(
   args: unknown[]
-): { sourceFile: AbsolutePath; time: number } | null {
-  if (args.length !== 2) return null
-  const [path, time] = args
-  if (typeof path !== 'string' || typeof time !== 'number') return null
+): { clipId: string; sourceFile: AbsolutePath; time: number } | null {
+  if (args.length !== 3) return null
+  const [id, path, time] = args
+  const clipId = parseClipId(id)
+  if (clipId === null || typeof path !== 'string' || typeof time !== 'number') return null
   if (!Number.isFinite(time) || time < 0) return null
   const sourceFile = toAbsolutePath(path)
   if (sourceFile === null || !isAllowed(sourceFile)) return null
-  return { sourceFile, time }
+  return { clipId, sourceFile, time }
 }
 
 let thumbnailQueue = limitConcurrency(THUMBNAIL_CONCURRENCY)
 
-// extractThumbnail through the queue. Null once the queue is closed.
+// extractThumbnail through the queue. Null once the queue is closed, or when
+// `signal` aborts: a queued request leaves the queue without starting, and a
+// running one has its ffmpeg killed, so either way its slot is freed at once.
 export async function queueThumbnail(
   sourceFile: AbsolutePath,
-  time: number
-): Promise<JpegDataUrl | null> {
+  time: number,
+  signal?: AbortSignal
+): Promise<JpegBytes | null> {
   try {
-    return await thumbnailQueue.run(() => extractThumbnail(sourceFile, time))
+    return await thumbnailQueue.run(() => extractThumbnail(sourceFile, time, signal), { signal })
   } catch (e) {
-    if (e instanceof QueueClosedError) return null
+    if (e instanceof QueueClosedError || e instanceof TaskAbortedError) return null
     throw e
   }
+}
+
+// Thumbnail requests not yet settled (queued or running), by the id of the
+// window that sent them and then by clip id, so a deleted clip or a reloaded
+// or closed window can stop its own requests
+const thumbnailRequests = new Map<number, Map<string, AbortController>>()
+
+// queueThumbnail for a clip in a window, cancellable with cancelThumbnail and
+// cancelWindowThumbnails. A second request for the same clip cancels the first.
+export async function requestThumbnail(
+  windowId: number,
+  clipId: string,
+  sourceFile: AbsolutePath,
+  time: number
+): Promise<JpegBytes | null> {
+  cancelThumbnail(windowId, clipId)
+  const controller = new AbortController()
+  let byClip = thumbnailRequests.get(windowId)
+  if (byClip === undefined) {
+    byClip = new Map()
+    thumbnailRequests.set(windowId, byClip)
+  }
+  byClip.set(clipId, controller)
+  try {
+    return await queueThumbnail(sourceFile, time, controller.signal)
+  } finally {
+    // Unless a newer request for the clip has taken its place
+    if (byClip.get(clipId) === controller) byClip.delete(clipId)
+    if (byClip.size === 0 && thumbnailRequests.get(windowId) === byClip) {
+      thumbnailRequests.delete(windowId)
+    }
+  }
+}
+
+// Stops the clip's request; it resolves null. Does nothing if there is none.
+export function cancelThumbnail(windowId: number, clipId: string): void {
+  thumbnailRequests.get(windowId)?.get(clipId)?.abort()
+}
+
+// Stops every request from the window, for when it reloads or closes: the
+// page that asked is gone, so nothing would use the results
+export function cancelWindowThumbnails(windowId: number): void {
+  for (const controller of thumbnailRequests.get(windowId)?.values() ?? []) controller.abort()
 }
 
 // Called on quit, before the process sweep. The sweep's kills settle the
@@ -138,4 +194,5 @@ export function closeThumbnailQueue(): void {
 // For tests only: the queue is module state
 export function resetThumbnailQueue(): void {
   thumbnailQueue = limitConcurrency(THUMBNAIL_CONCURRENCY)
+  thumbnailRequests.clear()
 }
