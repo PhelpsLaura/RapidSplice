@@ -107,6 +107,18 @@ function space(): boolean {
   return fireEvent.keyDown(window, { key: ' ' })
 }
 
+// Seeks the player's video to `time`, as a scrub or playback would
+function seekTo(time: number): void {
+  const video = document.querySelector('video')!
+  Object.defineProperty(video, 'currentTime', { value: time, configurable: true, writable: true })
+  fireEvent.seeked(video)
+}
+
+const markTime = (name: 'In' | 'Out'): string =>
+  screen.getByRole('button', { name: new RegExp(`^${name}`) }).querySelector('.mark-btn-time')
+    ?.textContent ?? ''
+const addClipButton = (): HTMLElement => screen.getByRole('button', { name: 'Add Clip' })
+
 describe('App', () => {
   it('shows no modal while the check is running', () => {
     checkFfmpeg.mockReturnValue(new Promise(() => {}))
@@ -242,13 +254,13 @@ describe('App', () => {
     fireEvent.play(video)
     fireEvent.timeUpdate(video)
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
-    expect(screen.getByText('00:00:42.000')).toBeInTheDocument()
+    expect(document.querySelector('.timestamp')).toHaveTextContent('00:00:42.00')
 
     // The same file again still starts over
     await openFromToolbar(FIRST, 120)
     expect(document.querySelector('video')).not.toBe(video)
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
-    expect(screen.getByText('00:00:00.000')).toBeInTheDocument()
+    expect(document.querySelector('.timestamp')).toHaveTextContent('00:00:00.00')
   })
 
   it('toggles playback with Space once a file is open', async () => {
@@ -282,5 +294,75 @@ describe('App', () => {
     consoleError.mockClear() // expected here only; afterEach checks for others
     expect(openModal()).toBeInTheDocument()
     expect(useStore.getState().player).toBeNull()
+  })
+
+  it('marks In and Out with I and O', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    seekTo(10.5)
+    expect(fireEvent.keyDown(window, { key: 'i' })).toBe(false)
+    seekTo(42.25)
+    expect(fireEvent.keyDown(window, { key: 'o' })).toBe(false)
+
+    expect(markTime('In')).toBe('00:00:10.50')
+    expect(markTime('Out')).toBe('00:00:42.25')
+    expect(addClipButton()).toBeEnabled()
+  })
+
+  it('adds the clip and keeps In and Out', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    seekTo(10.5)
+    fireEvent.keyDown(window, { key: 'i' })
+    seekTo(42.25)
+    fireEvent.keyDown(window, { key: 'o' })
+
+    fireEvent.click(addClipButton())
+    expect(markTime('In')).toBe('00:00:10.50')
+    expect(markTime('Out')).toBe('00:00:42.25')
+    expect(addClipButton()).toBeEnabled()
+    const { clips } = useStore.getState()
+    expect(clips).toHaveLength(1)
+    expect(clips[0]).toMatchObject({ sourceFile: FIRST, startTime: 10.5, endTime: 42.25 })
+  })
+
+  it('disables Add Clip when In is set after Out', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    seekTo(30)
+    fireEvent.keyDown(window, { key: 'o' })
+    seekTo(60)
+    fireEvent.keyDown(window, { key: 'i' })
+    expect(addClipButton()).toBeDisabled()
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Out point must be at least 0.01s after In point'
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Swap In and Out' }))
+    expect(markTime('In')).toBe('00:00:30.00')
+    expect(markTime('Out')).toBe('00:01:00.00')
+    expect(addClipButton()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Swap In and Out' })).not.toBeInTheDocument()
+  })
+
+  it('leaves I and O alone while the open modal is shown', async () => {
+    await renderReady()
+    expect(fireEvent.keyDown(window, { key: 'i' })).toBe(true)
+    expect(fireEvent.keyDown(window, { key: 'o' })).toBe(true)
+    expect(useStore.getState().player).toBeNull()
+    expect(markTime('In')).toBe('00:00:00.00')
+    expect(markTime('Out')).toBe('00:00:00.00')
+  })
+
+  it('leaves I and O alone while the ffmpeg modal is shown', async () => {
+    checkFfmpeg.mockResolvedValue(ffmpegMissing)
+    render(<App />)
+    await checkFinished()
+    // A file already in the store, so only the modal can be what stops them
+    act(() => useStore.getState().loadFile(FIRST, 120))
+    seekTo(30)
+    expect(fireEvent.keyDown(window, { key: 'i' })).toBe(true)
+    expect(fireEvent.keyDown(window, { key: 'o' })).toBe(true)
+    expect(useStore.getState().player).toMatchObject({ inPoint: 0, outPoint: 120 })
   })
 })

@@ -32,6 +32,12 @@
   --on-danger: #fff;
   --filename-text: #fff;
   --playhead-ring: #fff;
+  --tooltip-text: #fff;
+
+  /* Scrubber region box and invalid duration badge */
+  --region-valid-fill: rgba(72, 86, 150, 0.22);
+  --region-invalid-fill: rgba(123, 8, 40, 0.18);
+  --danger-border-soft: rgba(123, 8, 40, 0.35);
 
   /* Modal colors the mockup writes inline */
   --backdrop: rgba(21, 25, 43, 0.6);
@@ -39,6 +45,9 @@
   --install-border: rgba(72, 86, 150, 0.35);
   /* --text-muted is 4.0:1 on the install box's tint, below WCAG AA; this is 5.0:1 */
   --install-note-text: #5c6178;
+
+  /* Timestamps, mark times and the duration badge */
+  --font-mono: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
 }
 
 *,
@@ -81,16 +90,19 @@ body {
 /* Desktop apps keep the arrow cursor over buttons (hence cursor: default) and
    show they're clickable by darkening on hover. A filter rather than a hover
    color per button, so every button style darkens the same way. */
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled),
+.mark-btn:hover:not(:disabled) {
   filter: brightness(0.92);
 }
 /* Darker still while pressed, so a click shows at once even when what it
    starts (like the open dialog) takes a moment to appear */
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled),
+.mark-btn:active:not(:disabled) {
   filter: brightness(0.85);
 }
 /* Replaces Chromium's default ring, which takes the OS accent color */
-.btn:focus-visible {
+.btn:focus-visible,
+.mark-btn:focus-visible {
   outline: 2px solid var(--dusk-blue-dark);
   outline-offset: 2px;
 }
@@ -176,29 +188,102 @@ body {
   border-radius: 4px;
 }
 
-/* Scrubber: a range input, styled as the mockup's track, fill and playhead.
-   --progress (set inline) is the playhead's position as a percentage. */
-.scrubber {
+/* Scrubber. The region box must sit between the track and the playhead, but
+   the playhead is the range input's thumb, so the track, fill and region are
+   drawn in .scrubber-layers underneath, and the input's own track is
+   transparent. The layers take no pointer events, so the input still gets
+   every click and drag.
+
+   A thumb's centre travels from half its width to `width - half`, not from 0
+   to `width`, so the layers are inset by half the thumb on each side. A plain
+   percentage of the duration (--progress, --region-start, --region-end,
+   --in-pos, --out-pos, set inline) then lands exactly under the thumb's
+   centre, and the playhead overhangs both ends of the track. */
+.scrubber-wrap {
+  --thumb-size: 14px;
   flex-shrink: 0;
+  position: relative;
+  /* Room for the region labels, reserved even with no file so nothing moves
+     when one is opened */
+  padding-top: 17px;
+}
+.scrubber-layers {
+  position: absolute;
+  top: 17px;
+  left: calc(var(--thumb-size) / 2);
+  right: calc(var(--thumb-size) / 2);
+  height: var(--thumb-size);
+  pointer-events: none;
+}
+.scrubber-layers > * {
+  position: absolute;
+  pointer-events: none;
+}
+.scrubber-track,
+.scrubber-fill {
+  top: 3px;
+  height: 8px;
+  border-radius: 4px;
+}
+.scrubber-track {
+  left: 0;
+  right: 0;
+  background: var(--placeholder-bg);
+}
+.scrubber-fill {
+  left: 0;
+  width: var(--progress, 0%);
+  background: var(--apricot-cream);
+}
+/* 3px above and below the track */
+.scrubber-region {
+  top: 0;
+  height: var(--thumb-size);
+  left: var(--region-start);
+  width: calc(var(--region-end) - var(--region-start));
+  border-radius: 3px;
+  background: var(--region-valid-fill);
+  border: 2px solid var(--dusk-blue);
+}
+.scrubber-region.invalid {
+  background: var(--region-invalid-fill);
+  border-color: var(--danger);
+}
+/* 20px above the track, centred on its own point */
+.scrubber-region-label {
+  top: -17px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 11px;
+  white-space: nowrap;
+  color: var(--dusk-blue);
+  transform: translateX(-50%);
+}
+.scrubber-region-label.invalid {
+  color: var(--danger);
+}
+.scrubber-region-label-in {
+  left: var(--in-pos);
+}
+.scrubber-region-label-out {
+  left: var(--out-pos);
+}
+.scrubber {
+  position: relative;
+  display: block;
   appearance: none;
   width: 100%;
-  height: 14px;
-  margin-top: 4px;
+  height: var(--thumb-size);
   background: transparent;
 }
 .scrubber::-webkit-slider-runnable-track {
   height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(
-    to right,
-    var(--apricot-cream) var(--progress, 0%),
-    var(--placeholder-bg) var(--progress, 0%)
-  );
+  background: transparent;
 }
 .scrubber::-webkit-slider-thumb {
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   margin-top: -3px;
   border-radius: 50%;
   background: var(--pumpkin-spice);
@@ -245,7 +330,7 @@ body {
   color: var(--pumpkin-spice);
 }
 .timestamp {
-  font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 15px;
   color: var(--text);
   background: var(--placeholder-bg);
@@ -255,6 +340,153 @@ body {
   letter-spacing: 0.05em;
   min-width: 110px;
   text-align: center;
+}
+.spacer {
+  flex: 1;
+}
+
+/* Mark buttons (In / Out). The valid style is the base; .invalid is Out less
+   than 10 ms after In.
+   Disabled (no file) never has .invalid. */
+.mark-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 1px solid var(--dusk-blue);
+  border-radius: 4px;
+  background: var(--dusk-blue-tint);
+  color: var(--text);
+  font-family: inherit;
+  cursor: default;
+  min-width: 130px;
+}
+.mark-btn-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mark-btn-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dusk-blue);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.mark-btn-time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.03em;
+}
+.mark-btn-hint {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.mark-btn-hint kbd {
+  font-family: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+.mark-btn.invalid {
+  border-color: var(--danger);
+  background: var(--amaranth-tint);
+}
+.mark-btn.invalid .mark-btn-label,
+.mark-btn.invalid .mark-btn-time {
+  color: var(--danger);
+}
+.mark-btn:disabled {
+  border-color: var(--border);
+  background: var(--card-bg);
+  opacity: 0.5;
+}
+.mark-btn:disabled .mark-btn-label {
+  color: var(--text-muted);
+}
+
+/* Swap button between In and Out, only shown when swapping would give a
+   valid range (In at least 10 ms after Out). The slot keeps
+   its space while it's empty. Styled like the clip cards' reorder buttons:
+   dusk blue, never amaranth, which is kept off buttons. */
+.swap-slot {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+.swap-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--dusk-blue);
+  background: var(--card-bg);
+}
+
+/* Duration badge: neutral when valid or with no file */
+.clip-duration-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--placeholder-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 10px;
+  white-space: nowrap;
+  /* Wide enough for any value under an hour, `−59m 59s`, so the row doesn't
+     shift as the value changes or gains its minus sign. The font is monospace,
+     so 8ch is exactly eight characters; padding and border are added since
+     min-width includes them. */
+  min-width: calc(8ch + 22px);
+  text-align: center;
+}
+.clip-duration-badge.invalid {
+  color: var(--danger);
+  background: var(--amaranth-tint);
+  border-color: var(--danger-border-soft);
+}
+
+/* Tooltip, shown on hovering the wrapper. It's only rendered while Add Clip
+   is disabled for an invalid range. */
+.tooltip-wrap {
+  position: relative;
+  display: inline-block;
+}
+/* Keeps .btn:disabled's not-allowed cursor off it: disabled buttons don't
+   change. The wrapper still gets the hover. */
+.tooltip-wrap .btn:disabled {
+  pointer-events: none;
+}
+.tooltip-wrap .tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 7px);
+  right: 0;
+  background: var(--dusk-blue-ink);
+  color: var(--tooltip-text);
+  font-size: 11px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tooltip-wrap:hover .tooltip {
+  display: block;
+}
+.tooltip-wrap .tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 12px;
+  border: 5px solid transparent;
+  border-top-color: var(--dusk-blue-ink);
 }
 
 /* ── Modal ── */
@@ -302,7 +534,7 @@ body {
   color: var(--text-muted);
 }
 .modal code {
-  font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text);
 }
@@ -372,7 +604,7 @@ body {
   color: var(--accent);
 }
 .install-cmd {
-  font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   color: var(--text);
 }

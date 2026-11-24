@@ -12,6 +12,8 @@ let play: MockInstance<HTMLMediaElement['play']>
 let pause: MockInstance<HTMLMediaElement['pause']>
 
 beforeEach(() => {
+  onSetIn.mockReset()
+  onSetOut.mockReset()
   consoleError = vi.spyOn(console, 'error')
   // jsdom doesn't implement playback and reports it through console.error
   play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
@@ -30,9 +32,27 @@ afterEach(() => {
   }
 })
 
-function renderPlayer(sourceFile: AbsolutePath | null = FILE, duration = 120): HTMLVideoElement {
+type Marks = { inPoint: number; outPoint: number } | null
+
+const onSetIn = vi.fn<(time: number) => void>()
+const onSetOut = vi.fn<(time: number) => void>()
+
+function renderPlayer(
+  sourceFile: AbsolutePath | null = FILE,
+  duration = 120,
+  marks: Marks = sourceFile === null ? null : { inPoint: 0, outPoint: duration }
+): HTMLVideoElement {
   const { container } = render(
-    <Player sourceFile={sourceFile} duration={duration} shortcutsEnabled={sourceFile !== null} />
+    <Player
+      sourceFile={sourceFile}
+      duration={duration}
+      shortcutsEnabled={sourceFile !== null}
+      marks={marks}
+      onSetIn={onSetIn}
+      onSetOut={onSetOut}
+      onSwap={() => {}}
+      onAddClip={() => {}}
+    />
   )
   return container.querySelector('video')!
 }
@@ -52,15 +72,22 @@ function playing(video: HTMLVideoElement): void {
   fireEvent.play(video)
 }
 
-const timestamp = (): string => screen.getByText(/^\d+:\d\d:\d\d\.\d{3}$/).textContent ?? ''
+// The playback timestamp, not the mark buttons' times
+const timestamp = (): string => document.querySelector('.timestamp')?.textContent ?? ''
 const scrubber = (): HTMLElement => screen.getByRole('slider', { name: 'Seek' })
+const region = (): HTMLElement | null => document.querySelector('.scrubber-region')
+const layers = (): HTMLElement => document.querySelector<HTMLElement>('.scrubber-layers')!
+const position = (name: string): string => layers().style.getPropertyValue(name)
+const labels = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>('.scrubber-region-label')
+]
 
 describe('Player', () => {
   it('disables its controls with no file', () => {
     renderPlayer(null, 0)
     expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled()
     expect(scrubber()).toBeDisabled()
-    expect(timestamp()).toBe('00:00:00.000')
+    expect(timestamp()).toBe('00:00:00.00')
   })
 
   it('plays the file from its media URL', () => {
@@ -88,14 +115,14 @@ describe('Player', () => {
     setVideo(video, { currentTime: 0 })
     fireEvent.change(scrubber(), { target: { value: '30.5' } })
     expect(video.currentTime).toBe(30.5)
-    expect(timestamp()).toBe('00:00:30.500')
+    expect(timestamp()).toBe('00:00:30.50')
   })
 
   it('reads the time on timeupdate while paused', () => {
     const video = renderPlayer()
     setVideo(video, { currentTime: 12.25 })
     fireEvent.timeUpdate(video)
-    expect(timestamp()).toBe('00:00:12.250')
+    expect(timestamp()).toBe('00:00:12.25')
   })
 
   it('reads the time on timeupdate while playing', () => {
@@ -103,7 +130,7 @@ describe('Player', () => {
     playing(video)
     setVideo(video, { currentTime: 45 })
     fireEvent.timeUpdate(video)
-    expect(timestamp()).toBe('00:00:45.000')
+    expect(timestamp()).toBe('00:00:45.00')
   })
 
   it('pauses while scrubbing and resumes on release anywhere', () => {
@@ -140,5 +167,72 @@ describe('Player', () => {
     playing(video)
     fireEvent.pointerDown(scrubber(), { button: 2 })
     expect(pause).not.toHaveBeenCalled()
+  })
+
+  it('draws no region box with no file', () => {
+    renderPlayer(null, 0)
+    expect(region()).toBeNull()
+    expect(labels()).toHaveLength(0)
+  })
+
+  it('places a valid region box from In to Out', () => {
+    renderPlayer(FILE, 200, { inPoint: 50, outPoint: 150 })
+    expect(region()).not.toHaveClass('invalid')
+    expect(position('--region-start')).toBe('25%')
+    expect(position('--region-end')).toBe('75%')
+    expect(position('--in-pos')).toBe('25%')
+    expect(position('--out-pos')).toBe('75%')
+    for (const label of labels()) expect(label).not.toHaveClass('invalid')
+  })
+
+  it('spans min to max when In is after Out, with each label at its own point', () => {
+    renderPlayer(FILE, 200, { inPoint: 150, outPoint: 50 })
+    expect(region()).toHaveClass('invalid')
+    expect(position('--region-start')).toBe('25%')
+    expect(position('--region-end')).toBe('75%')
+    expect(position('--in-pos')).toBe('75%')
+    expect(position('--out-pos')).toBe('25%')
+    for (const label of labels()) expect(label).toHaveClass('invalid')
+  })
+
+  it('sets In to the video time from the button and from I', () => {
+    const video = renderPlayer()
+    setVideo(video, { currentTime: 12.3456 })
+    fireEvent.click(screen.getByRole('button', { name: /^In/ }))
+    expect(onSetIn).toHaveBeenLastCalledWith(12.3456)
+
+    setVideo(video, { currentTime: 20.5 })
+    fireEvent.keyDown(window, { key: 'i' })
+    expect(onSetIn).toHaveBeenLastCalledWith(20.5)
+    expect(onSetIn).toHaveBeenCalledTimes(2)
+    expect(onSetOut).not.toHaveBeenCalled()
+  })
+
+  it('sets Out to the video time from the button and from O', () => {
+    const video = renderPlayer()
+    setVideo(video, { currentTime: 40.25 })
+    fireEvent.click(screen.getByRole('button', { name: /^Out/ }))
+    expect(onSetOut).toHaveBeenLastCalledWith(40.25)
+
+    setVideo(video, { currentTime: 55 })
+    fireEvent.keyDown(window, { key: 'o' })
+    expect(onSetOut).toHaveBeenLastCalledWith(55)
+    expect(onSetOut).toHaveBeenCalledTimes(2)
+    expect(onSetIn).not.toHaveBeenCalled()
+  })
+
+  it('keeps playing when a point is marked', () => {
+    const video = renderPlayer()
+    playing(video)
+    fireEvent.keyDown(window, { key: 'i' })
+    fireEvent.click(screen.getByRole('button', { name: /^Out/ }))
+    expect(pause).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+  })
+
+  it('does nothing on In with no file', () => {
+    renderPlayer(null, 0)
+    fireEvent.click(screen.getByRole('button', { name: /^In/ }))
+    expect(onSetIn).not.toHaveBeenCalled()
   })
 })
