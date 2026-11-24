@@ -12,6 +12,17 @@ export function formatTimestamp(seconds: number): string {
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}.${pad(cs, 2)}`
 }
 
+// Seconds as `HH:MM:SS`, for the clip cards. Rounds to the nearest second
+// before splitting, so 59.6 reads 00:01:00. Hours aren't capped at two digits.
+// Negative, NaN and infinite input read 00:00:00.
+export function formatClockTime(seconds: number): string {
+  const total = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
+  const s = total % 60
+  const m = Math.floor(total / 60) % 60
+  const h = Math.floor(total / 3600)
+  return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}`
+}
+
 function pad(n: number, width: number): string {
   return String(n).padStart(width, '0')
 }

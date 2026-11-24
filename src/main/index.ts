@@ -4,7 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpcHandlers } from './ipc'
 import { killAllProcesses } from './runProcess'
-import { withMacInstallDirs } from './ffmpeg'
+import { closeThumbnailQueue, withMacInstallDirs } from './ffmpeg'
 import { handleMediaProtocol, registerMediaScheme } from './media'
 
 // A packaged app launched from Finder or the Dock doesn't get the shell's PATH,
@@ -27,7 +27,17 @@ function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
-    height: 670,
+    height: 760,
+    // Below this the layout can't fit: the clip row keeps its height, so the
+    // player's controls would spill over it, and the controls row doesn't
+    // wrap. Everything but the video takes ~420px of height with a clip card
+    // in the row, so 700 leaves the video ~280px; the controls row needs ~700px
+    // of width, plus a margin.
+    minWidth: 760,
+    minHeight: 700,
+    // Sizes are of the page, not the frame, so the minimum holds whatever
+    // the title bar's height on each OS
+    useContentSize: true,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -102,8 +112,12 @@ app.on('window-all-closed', () => {
 
 // A child process outlives the app on macOS and Linux, so kill every one still
 // running on the way out. `exit` also covers ways of quitting that skip
-// `will-quit`; killing twice is harmless.
-app.on('will-quit', killAllProcesses)
+// `will-quit`; killing twice is harmless. The thumbnail queue is closed first,
+// so a slot freed by a kill starts no queued extraction.
+app.on('will-quit', () => {
+  closeThumbnailQueue()
+  killAllProcesses()
+})
 process.on('exit', killAllProcesses)
 
 // Each child runs in its own process group, so Ctrl+C in `npm run dev` (or a
@@ -111,6 +125,7 @@ process.on('exit', killAllProcesses)
 // without emitting `exit`. Kill first, in case quitting is held up.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => {
+    closeThumbnailQueue()
     killAllProcesses()
     app.quit()
   })

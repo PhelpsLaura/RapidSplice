@@ -128,4 +128,12 @@ describe('MarkControls', () => {
     expect(swapSlot()).toBeEmptyDOMElement()
     expect(swapButton()).toBeNull()
   })
+
+  // jsdom doesn't turn a keydown into a click, so only the default is checked.
+  // fireEvent returns false when the event was default-prevented.
+  it('ignores a held Enter on Add Clip, but not a first press', () => {
+    renderControls({ inPoint: 0, outPoint: 10 })
+    expect(fireEvent.keyDown(addClip(), { key: 'Enter', repeat: false })).toBe(true)
+    expect(fireEvent.keyDown(addClip(), { key: 'Enter', repeat: true })).toBe(false)
+  })
 })

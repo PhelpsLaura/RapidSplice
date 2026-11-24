@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import type { AbsolutePath, ElectronAPI, FfmpegCheckResult } from '../../shared/types'
+import type {
+  AbsolutePath,
+  ClipId,
+  ElectronAPI,
+  FfmpegCheckResult,
+  JpegDataUrl
+} from '../../shared/types'
 import { useStore } from './store'
 
 // The rejection paths log on purpose, so they're tested here rather than in
@@ -8,11 +14,19 @@ const missing: FfmpegCheckResult = { ffmpeg: { found: false }, ffprobe: false }
 const bothFound: FfmpegCheckResult = { ffmpeg: { found: true, version: '9.0.2' }, ffprobe: true }
 
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
+const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
 
 beforeEach(() => {
   // clearMocks keeps implementations, so one test's mock would leak into the next
   checkFfmpeg.mockReset()
-  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'platform'> = { checkFfmpeg, platform: 'darwin' }
+  getThumbnail.mockReset()
+  // Pending unless a test says otherwise
+  getThumbnail.mockReturnValue(new Promise(() => {}))
+  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'getThumbnail' | 'platform'> = {
+    checkFfmpeg,
+    getThumbnail,
+    platform: 'darwin'
+  }
   window.api = api as ElectronAPI
   useStore.setState(useStore.getInitialState(), true)
 })
@@ -213,5 +227,176 @@ describe('clips', () => {
     const before = useStore.getState().clips
     useStore.getState().loadFile(second, 60)
     expect(useStore.getState().clips).toBe(before)
+  })
+})
+
+describe('thumbnails', () => {
+  const first = '/Users/me/first.mp4' as AbsolutePath
+  const URL_A = 'data:image/jpeg;base64,AAAA' as JpegDataUrl
+
+  // A promise the test settles by hand
+  function deferred<T>(): {
+    promise: Promise<T>
+    resolve: (value: T) => void
+    reject: (error: unknown) => void
+  } {
+    let resolve!: (value: T) => void
+    let reject!: (error: unknown) => void
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  // Lets the thumbnail request's callbacks run
+  function flush(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  function addClipAt(inPoint: number, outPoint: number): ClipId {
+    useStore.getState().setInPoint(inPoint)
+    useStore.getState().setOutPoint(outPoint)
+    useStore.getState().addClip()
+    const { clips } = useStore.getState()
+    return clips[clips.length - 1].id
+  }
+
+  beforeEach(() => {
+    useStore.getState().loadFile(first, 120)
+  })
+
+  it('starts empty', () => {
+    expect(useStore.getInitialState().thumbnails).toEqual({})
+  })
+
+  it('adds a loading entry with the clip and requests the frame at its start', () => {
+    const id = addClipAt(30, 60)
+    expect(useStore.getState().thumbnails).toEqual({ [id]: { status: 'loading' } })
+    expect(getThumbnail).toHaveBeenCalledTimes(1)
+    expect(getThumbnail).toHaveBeenCalledWith(first, 30)
+  })
+
+  it('becomes ready with the URL', async () => {
+    getThumbnail.mockResolvedValueOnce(URL_A)
+    const id = addClipAt(30, 60)
+    await flush()
+    expect(useStore.getState().thumbnails[id]).toEqual({ status: 'ready', url: URL_A })
+  })
+
+  it('becomes failed on null', async () => {
+    getThumbnail.mockResolvedValueOnce(null)
+    const id = addClipAt(30, 60)
+    await flush()
+    expect(useStore.getState().thumbnails[id]).toEqual({ status: 'failed' })
+  })
+
+  it('becomes failed and logs when the request rejects', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getThumbnail.mockRejectedValueOnce(new Error('IPC failed'))
+    const id = addClipAt(30, 60)
+    await flush()
+    expect(useStore.getState().thumbnails[id]).toEqual({ status: 'failed' })
+    expect(consoleError).toHaveBeenCalledTimes(1)
+  })
+
+  it('becomes failed and logs when the request throws, without addClip throwing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getThumbnail.mockImplementationOnce(() => {
+      throw new Error('getThumbnail is not a function')
+    })
+    let id: ClipId | undefined
+    expect(() => (id = addClipAt(30, 60))).not.toThrow()
+    await flush()
+    expect(useStore.getState().thumbnails[id!]).toEqual({ status: 'failed' })
+    expect(consoleError).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds no entry and requests nothing for an invalid clip', () => {
+    useStore.getState().setInPoint(60)
+    useStore.getState().setOutPoint(30)
+    useStore.getState().addClip()
+    expect(useStore.getState().clips).toEqual([])
+    expect(useStore.getState().thumbnails).toEqual({})
+    expect(getThumbnail).not.toHaveBeenCalled()
+  })
+
+  it('removes the clip and its entry', async () => {
+    getThumbnail.mockResolvedValue(URL_A)
+    const a = addClipAt(10, 20)
+    const b = addClipAt(30, 40)
+    await flush()
+    useStore.getState().removeClip(a)
+    expect(useStore.getState().clips.map((c) => c.id)).toEqual([b])
+    expect(useStore.getState().thumbnails).toEqual({ [b]: { status: 'ready', url: URL_A } })
+  })
+
+  it('adds no entry back when a thumbnail arrives after its clip was removed', async () => {
+    const pending = deferred<JpegDataUrl | null>()
+    getThumbnail.mockReturnValueOnce(pending.promise)
+    const id = addClipAt(10, 20)
+    useStore.getState().removeClip(id)
+    pending.resolve(URL_A)
+    await flush()
+    expect(useStore.getState().thumbnails).toEqual({})
+    expect(useStore.getState().clips).toEqual([])
+  })
+
+  it('adds no entry back when a request fails after its clip was removed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const pending = deferred<JpegDataUrl | null>()
+    getThumbnail.mockReturnValueOnce(pending.promise)
+    const id = addClipAt(10, 20)
+    useStore.getState().removeClip(id)
+    pending.reject(new Error('IPC failed'))
+    await flush()
+    expect(useStore.getState().thumbnails).toEqual({})
+  })
+
+  it('changes nothing when removing an unknown id', () => {
+    addClipAt(10, 20)
+    const before = useStore.getState()
+    useStore.getState().removeClip('unknown' as ClipId)
+    expect(useStore.getState().clips).toBe(before.clips)
+    expect(useStore.getState().thumbnails).toBe(before.thumbnails)
+  })
+
+  describe('moveClip', () => {
+    let ids: ClipId[]
+    beforeEach(() => {
+      ids = [addClipAt(10, 20), addClipAt(30, 40), addClipAt(50, 60)]
+    })
+    const order = (): ClipId[] => useStore.getState().clips.map((c) => c.id)
+
+    it('swaps a clip with its left neighbour', () => {
+      useStore.getState().moveClip(ids[1], -1)
+      expect(order()).toEqual([ids[1], ids[0], ids[2]])
+    })
+
+    it('swaps a clip with its right neighbour', () => {
+      useStore.getState().moveClip(ids[1], 1)
+      expect(order()).toEqual([ids[0], ids[2], ids[1]])
+    })
+
+    it.each<[string, number, -1 | 1]>([
+      ['the first clip left', 0, -1],
+      ['the last clip right', 2, 1]
+    ])('changes nothing moving %s', (_, index, direction) => {
+      const before = useStore.getState().clips
+      useStore.getState().moveClip(ids[index], direction)
+      expect(useStore.getState().clips).toBe(before)
+    })
+
+    it('changes nothing for an unknown id', () => {
+      const before = useStore.getState().clips
+      useStore.getState().moveClip('unknown' as ClipId, 1)
+      expect(useStore.getState().clips).toBe(before)
+    })
+
+    it('leaves thumbnails alone', () => {
+      const before = useStore.getState().thumbnails
+      useStore.getState().moveClip(ids[0], 1)
+      expect(useStore.getState().thumbnails).toBe(before)
+    })
   })
 })

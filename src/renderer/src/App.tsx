@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import ClipSequence from './ClipSequence'
 import FfmpegMissingModal from './FfmpegMissingModal'
 import OpenVideoModal from './OpenVideoModal'
 import Player from './Player'
@@ -10,12 +11,16 @@ import { useOpenFile } from './useOpenFile'
 function App(): React.JSX.Element {
   const ffmpeg = useStore((s) => s.ffmpeg)
   const player = useStore((s) => s.player)
+  const clips = useStore((s) => s.clips)
+  const thumbnails = useStore((s) => s.thumbnails)
   // Actions never change, so these never cause a re-render. Each is selected
   // on its own: a selector returning a new object would loop re-rendering.
   const setInPoint = useStore((s) => s.setInPoint)
   const setOutPoint = useStore((s) => s.setOutPoint)
   const swapMarks = useStore((s) => s.swapMarks)
   const addClip = useStore((s) => s.addClip)
+  const moveClip = useStore((s) => s.moveClip)
+  const removeClip = useStore((s) => s.removeClip)
   const { open, error, loadCount } = useOpenFile()
 
   // Once on mount. getState() keeps the dependency array honestly empty.
@@ -33,10 +38,10 @@ function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      {/* Inert behind a modal, so Tab can't reach the toolbar or the player.
-          Otherwise the toolbar's Open could load a file behind the ffmpeg
-          modal, and the player's own controls would then answer the keyboard
-          even with shortcuts off. */}
+      {/* Inert behind a modal, so Tab can't reach the toolbar, the player or
+          the clip row. Otherwise the toolbar's Open could load a file behind
+          the ffmpeg modal, and the player's own controls would then answer
+          the keyboard even with shortcuts off. */}
       <div className="app-content" inert={ffmpegMissing || showOpenModal}>
         <Toolbar
           fileName={player ? fileName(player.sourceFile) : null}
@@ -53,6 +58,12 @@ function App(): React.JSX.Element {
           onSetOut={setOutPoint}
           onSwap={swapMarks}
           onAddClip={addClip}
+        />
+        <ClipSequence
+          clips={clips}
+          thumbnails={thumbnails}
+          onMove={moveClip}
+          onRemove={removeClip}
         />
       </div>
       {ffmpegMissing && (

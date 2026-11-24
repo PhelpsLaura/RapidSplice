@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
-import type { AbsolutePath, ElectronAPI, FfmpegCheckResult } from '../../shared/types'
+import type { AbsolutePath, ElectronAPI, FfmpegCheckResult, JpegDataUrl } from '../../shared/types'
 import App from './App'
 import { useStore } from './store'
 import { loadDuration } from './video'
@@ -17,6 +17,7 @@ const CANT_PLAY_NOTES = "Can't play notes.txt. Choose a different file."
 
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
 const openFile = vi.fn<ElectronAPI['openFile']>()
+const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
 const probe = vi.mocked(loadDuration)
 
 // React reports act() warnings through console.error; fail on any of them
@@ -28,6 +29,9 @@ beforeEach(() => {
   // otherwise leak into the next
   checkFfmpeg.mockReset()
   openFile.mockReset()
+  getThumbnail.mockReset()
+  // Pending unless a test says otherwise, so no result lands outside act()
+  getThumbnail.mockReturnValue(new Promise(() => {}))
   probe.mockReset()
   consoleError = vi.spyOn(console, 'error')
   // jsdom doesn't implement playback and reports it through console.error
@@ -36,9 +40,12 @@ beforeEach(() => {
   // The player's frame loop would update state outside act() after a play event
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'openFile' | 'platform'> = {
+  // jsdom has no scrollIntoView; the clip row calls it on each added card
+  Element.prototype.scrollIntoView = vi.fn()
+  const api: Pick<ElectronAPI, 'checkFfmpeg' | 'openFile' | 'getThumbnail' | 'platform'> = {
     checkFfmpeg,
     openFile,
+    getThumbnail,
     platform: 'darwin'
   }
   window.api = api as ElectronAPI
@@ -118,6 +125,20 @@ const markTime = (name: 'In' | 'Out'): string =>
   screen.getByRole('button', { name: new RegExp(`^${name}`) }).querySelector('.mark-btn-time')
     ?.textContent ?? ''
 const addClipButton = (): HTMLElement => screen.getByRole('button', { name: 'Add Clip' })
+const cards = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.clip-card'))
+const cardNames = (): string[] =>
+  cards().map((card) => card.querySelector('.clip-filename')?.textContent ?? '')
+
+// Marks In and Out at the given times and clicks Add Clip
+function addClipAt(inPoint: number, outPoint: number): void {
+  seekTo(inPoint)
+  fireEvent.keyDown(window, { key: 'i' })
+  seekTo(outPoint)
+  fireEvent.keyDown(window, { key: 'o' })
+  fireEvent.click(addClipButton())
+}
+
+const URL_A = 'data:image/jpeg;base64,AAAA' as JpegDataUrl
 
 describe('App', () => {
   it('shows no modal while the check is running', () => {
@@ -352,6 +373,59 @@ describe('App', () => {
     expect(useStore.getState().player).toBeNull()
     expect(markTime('In')).toBe('00:00:00.00')
     expect(markTime('Out')).toBe('00:00:00.00')
+  })
+
+  it('adds a card that shows loading, then the thumbnail', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    const thumbnail = deferred<JpegDataUrl | null>()
+    getThumbnail.mockReturnValueOnce(thumbnail.promise)
+    expect(cards()).toHaveLength(0)
+
+    addClipAt(12, 50)
+    expect(getThumbnail).toHaveBeenCalledWith(FIRST, 12)
+    expect(cards()).toHaveLength(1)
+    expect(within(cards()[0]).getByText('loading…')).toBeInTheDocument()
+    expect(document.querySelector('.sequence-count')).toHaveTextContent('1 clip · 38s total')
+
+    thumbnail.resolve(URL_A)
+    await settle()
+    expect(within(cards()[0]).getByRole('img', { name: 'Frame at 00:00:12' })).toHaveAttribute(
+      'src',
+      URL_A
+    )
+  })
+
+  it('moves and deletes cards', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    addClipAt(10, 20)
+    addClipAt(30, 40)
+    const times = (): string[] =>
+      cards().map((card) => card.querySelector('.clip-times')?.textContent ?? '')
+    expect(times()).toEqual(['00:00:10 → 00:00:20', '00:00:30 → 00:00:40'])
+
+    fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Move clip right' }))
+    expect(times()).toEqual(['00:00:30 → 00:00:40', '00:00:10 → 00:00:20'])
+
+    fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Delete clip' }))
+    expect(times()).toEqual(['00:00:10 → 00:00:20'])
+    expect(useStore.getState().clips).toHaveLength(1)
+    expect(Object.keys(useStore.getState().thumbnails)).toEqual([useStore.getState().clips[0].id])
+  })
+
+  it('keeps each card on its own file across opens', async () => {
+    await renderReady()
+    await openFromModal(FIRST, 120)
+    addClipAt(10, 20)
+    await openFromToolbar(SECOND, 60)
+    addClipAt(5, 15)
+    expect(cardNames()).toEqual(['first.mp4', 'second.mp4'])
+  })
+
+  it('makes the clip row inert behind the open modal', async () => {
+    await renderReady()
+    expect(document.querySelector('.sequence-section')?.closest('[inert]')).not.toBeNull()
   })
 
   it('leaves I and O alone while the ffmpeg modal is shown', async () => {

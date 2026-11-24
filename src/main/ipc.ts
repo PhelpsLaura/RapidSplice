@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } fro
 import type { ExportProgress } from '../shared/types'
 import { IPC, type InvokeMethod, type InvokeResult } from '../shared/ipc'
 import { showOpenVideoDialog } from './dialogs'
-import { checkFfmpeg } from './ffmpeg'
+import { checkFfmpeg, parseThumbnailArgs, queueThumbnail } from './ffmpeg'
 
 // One handler per invoke method; a missing handler or a wrong result type
 // fails to compile. `args` is `unknown[]` because ipcMain.handle types it as
@@ -17,8 +17,8 @@ type Handlers = {
   ) => InvokeResult<M> | Promise<InvokeResult<M>>
 }
 
-// Apart from openFile and checkFfmpeg, stubs for now. Later subtasks replace each one with
-// real logic; inputs are ignored until then.
+// Apart from openFile, checkFfmpeg and getThumbnail, stubs for now. Later
+// subtasks replace each one with real logic; inputs are ignored until then.
 const handlers: Handlers = {
   // The window that asked, so the dialog is a sheet on it on macOS
   openFile: (_args, event) => showOpenVideoDialog(BrowserWindow.fromWebContents(event.sender)),
@@ -28,8 +28,10 @@ const handlers: Handlers = {
 
   checkFfmpeg: () => checkFfmpeg(),
 
-  // Subtask 6
-  getThumbnail: () => null,
+  getThumbnail: (args) => {
+    const parsed = parseThumbnailArgs(args)
+    return parsed === null ? null : queueThumbnail(parsed.sourceFile, parsed.time)
+  },
 
   // Subtask 8
   exportVideo: () => ({

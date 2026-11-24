@@ -69,6 +69,7 @@ const MarkControls = memo(function MarkControls({
           className="btn btn-primary"
           disabled={disabled || invalid}
           aria-describedby={invalid ? tooltipId : undefined}
+          onKeyDown={ignoreHeldEnter}
           onClick={onAddClip}
         >
           Add Clip
@@ -82,6 +83,13 @@ const MarkControls = memo(function MarkControls({
     </>
   )
 })
+
+// Chromium clicks a focused button on every repeated keydown of a held Enter,
+// which would add dozens of clips (and start as many thumbnail extractions) a
+// second. Only the repeats are stopped, so each separate press still adds one.
+function ignoreHeldEnter(event: React.KeyboardEvent<HTMLButtonElement>): void {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault()
+}
 
 interface MarkButtonProps {
   label: string

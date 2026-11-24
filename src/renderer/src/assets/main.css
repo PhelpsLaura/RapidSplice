@@ -83,7 +83,8 @@ body {
   border-color: var(--cta);
   font-weight: 600;
 }
-.btn:disabled {
+.btn:disabled,
+.clip-btn:disabled {
   opacity: 0.38;
   cursor: not-allowed;
 }
@@ -91,18 +92,24 @@ body {
    show they're clickable by darkening on hover. A filter rather than a hover
    color per button, so every button style darkens the same way. */
 .btn:hover:not(:disabled),
-.mark-btn:hover:not(:disabled) {
+.mark-btn:hover:not(:disabled),
+.clip-btn:hover:not(:disabled),
+.clip-btn-delete:hover:not(:disabled) {
   filter: brightness(0.92);
 }
 /* Darker still while pressed, so a click shows at once even when what it
    starts (like the open dialog) takes a moment to appear */
 .btn:active:not(:disabled),
-.mark-btn:active:not(:disabled) {
+.mark-btn:active:not(:disabled),
+.clip-btn:active:not(:disabled),
+.clip-btn-delete:active:not(:disabled) {
   filter: brightness(0.85);
 }
 /* Replaces Chromium's default ring, which takes the OS accent color */
 .btn:focus-visible,
-.mark-btn:focus-visible {
+.mark-btn:focus-visible,
+.clip-btn:focus-visible,
+.clip-btn-delete:focus-visible {
   outline: 2px solid var(--dusk-blue-dark);
   outline-offset: 2px;
 }
@@ -487,6 +494,167 @@ body {
   right: 12px;
   border: 5px solid transparent;
   border-top-color: var(--dusk-blue-ink);
+}
+
+/* ── Clip sequence ── */
+/* Dusk blue dark is the ambient gradient's base color; the gradient itself
+   comes in subtask 10. Doesn't grow, so the player keeps the remaining height. */
+.sequence-section {
+  flex: none;
+  background: var(--dusk-blue-dark);
+  border-bottom: 1px solid var(--dusk-blue-deeper);
+  padding: 12px 16px;
+}
+.sequence-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sequence-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-blue-grey);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.sequence-count {
+  font-size: 11px;
+  color: var(--muted-blue-grey);
+}
+.sequence-scroll {
+  /* A card's height, worked out from its parts so the placeholder can match
+     it and the row is the same height with or without clips: the thumbnail
+     (16:9 of the 138px inside the padding) plus 115px of padding and border
+     (22), filename and times (14 each), duration badge (17), buttons (22 plus
+     2 above) and the four 6px gaps (24). */
+  --clip-card-height: calc((160px - 22px) * 9 / 16 + 115px);
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  align-items: stretch;
+}
+
+/* Clip card */
+.clip-card {
+  flex-shrink: 0;
+  width: 160px;
+  height: var(--clip-card-height);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+.clip-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  /* aspect-ratio's default min-height: auto won't let the box be shorter than
+     its content, so a frame taller than 16:9 would stretch it */
+  min-height: 0;
+  background: var(--placeholder-bg);
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.clip-thumb--loading {
+  font-style: italic;
+}
+.clip-thumb--loaded {
+  background: var(--video-black);
+}
+.clip-thumb img {
+  width: 100%;
+  height: 100%;
+  /* Letterboxed on video black, so a frame that isn't 16:9 is shown whole */
+  object-fit: contain;
+  border-radius: 3px;
+}
+.clip-filename {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clip-times {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.clip-duration {
+  align-self: flex-start;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--dusk-blue-ink);
+  background: var(--apricot-tint);
+  border: 1px solid var(--apricot-cream);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.clip-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+.clip-btn,
+.clip-btn-delete {
+  padding: 3px 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--card-bg);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  cursor: default;
+}
+.clip-btn {
+  flex: 1;
+  color: var(--dusk-blue);
+}
+.clip-btn-delete {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  color: var(--danger);
+}
+
+/* Not interactive: a prompt only. Transparent, so the row shows through. */
+.clip-card-add {
+  flex-shrink: 0;
+  width: 120px;
+  min-height: var(--clip-card-height);
+  background: transparent;
+  border: 2px dashed var(--placeholder-blue);
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--muted-blue-grey);
+  font-size: 11px;
+  padding: 10px;
+  text-align: center;
+}
+.clip-card-add-icon {
+  font-size: 22px;
+  line-height: 1;
+  color: var(--placeholder-blue);
 }
 
 /* ── Modal ── */

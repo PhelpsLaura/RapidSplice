@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatDuration, formatTimestamp } from './time'
+import { formatClockTime, formatDuration, formatTimestamp } from './time'
 
 describe('formatTimestamp', () => {
   it('formats zero', () => {
@@ -65,5 +65,28 @@ describe('formatDuration', () => {
     expect(formatDuration(NaN)).toBe('0s')
     expect(formatDuration(Infinity)).toBe('0s')
     expect(formatDuration(-Infinity)).toBe('0s')
+  })
+})
+
+describe('formatClockTime', () => {
+  it('rounds to the nearest second', () => {
+    expect(formatClockTime(12.4)).toBe('00:00:12')
+    expect(formatClockTime(59.6)).toBe('00:01:00')
+  })
+
+  it('formats hours, minutes and seconds', () => {
+    expect(formatClockTime(3725)).toBe('01:02:05')
+  })
+
+  it("doesn't cap hours at two digits", () => {
+    expect(formatClockTime(100 * 3600)).toBe('100:00:00')
+  })
+
+  it.each([
+    ['negative', -5],
+    ['NaN', NaN],
+    ['Infinity', Infinity]
+  ])('reads 00:00:00 for %s input', (_, seconds) => {
+    expect(formatClockTime(seconds)).toBe('00:00:00')
   })
 })
