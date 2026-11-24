@@ -177,6 +177,12 @@ describe('handleMediaRequest', () => {
     expect((await get(toMediaUrl(gone))).status).toBe(404)
   })
 
+  it('returns 404 for an allowed path that is a folder, not a file', async () => {
+    const folder = toAbsolutePath(join(dir, 'allowed'))!
+    allowFile(folder)
+    expect((await get(toMediaUrl(folder))).status).toBe(404)
+  })
+
   it('sends application/octet-stream for an unknown extension', async () => {
     allowFile(other)
     const response = await get(toMediaUrl(other))

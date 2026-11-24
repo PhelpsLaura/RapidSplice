@@ -235,4 +235,34 @@ describe('Player', () => {
     fireEvent.click(screen.getByRole('button', { name: /^In/ }))
     expect(onSetIn).not.toHaveBeenCalled()
   })
+
+  it('shows Play again when the video ends', () => {
+    const video = renderPlayer()
+    playing(video)
+    fireEvent.ended(video)
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveTextContent('▶')
+  })
+
+  // A pause or a new source interrupting play() rejects it with AbortError;
+  // the element's own events already describe that
+  it('ignores an interrupted play()', async () => {
+    play.mockRejectedValue(new DOMException('interrupted', 'AbortError'))
+    renderPlayer()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // afterEach fails the test if anything was logged
+  })
+
+  it('logs any other play() failure', async () => {
+    const error = new DOMException('not allowed', 'NotAllowedError')
+    play.mockRejectedValue(error)
+    consoleError.mockImplementation(() => {})
+    renderPlayer()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith('play failed', error)
+    )
+    // Expected here, so afterEach doesn't count it
+    consoleError.mockClear()
+  })
 })

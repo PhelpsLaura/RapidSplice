@@ -10,3 +10,4 @@ wireframe/
 .claude/
 prompt.md
 *.tsbuildinfo
+coverage/

@@ -307,6 +307,16 @@ describe('queueThumbnail', () => {
     expect(await queueThumbnail(VIDEO, 1)).toBeNull()
     expect(runProcess).not.toHaveBeenCalled()
   })
+
+  // extractThumbnail never throws, so only a broken contract reaches this;
+  // the error mustn't be turned into a silent null
+  it('rejects with any other error from the extraction', async () => {
+    const error = new Error('unexpected')
+    vi.mocked(runProcess).mockImplementation(() => {
+      throw error
+    })
+    await expect(queueThumbnail(VIDEO, 1)).rejects.toBe(error)
+  })
 })
 
 // Each ffmpeg runs until its abort signal fires, then ends `cancelled`

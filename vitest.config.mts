@@ -9,6 +9,8 @@ export default defineConfig({
     // and rely on spies being cleared before each test
     clearMocks: true,
     setupFiles: ['tests/setup.ts'],
-    include: ['tests/**/*.test.{ts,tsx}']
+    include: ['tests/**/*.test.{ts,tsx}'],
+    // `include` lists every source file, so files no test imports still show (at 0%)
+    coverage: { provider: 'v8', include: ['src/**/*.{ts,tsx}'], reporter: ['text', 'html'] }
   }
 })

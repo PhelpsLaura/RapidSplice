@@ -150,6 +150,29 @@ describe('runProcess', () => {
     expect(outcome.kind).toBe('failed-to-start')
   })
 
+  it('resolves with failed-to-start and an Error when spawn throws a non-Error', async () => {
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      throw 'spawn broke'
+    })
+    const outcome = await node('').done
+    if (outcome.kind !== 'failed-to-start')
+      throw new Error(`expected failed-to-start, got ${outcome.kind}`)
+    expect(outcome.error).toBeInstanceOf(Error)
+    expect(outcome.error.message).toBe('spawn broke')
+  })
+
+  // Node emits `exit` before `close`; this guards the other order
+  it('settles with the code from close when close comes without exit', async () => {
+    const running = node('setTimeout(() => {}, 60_000)')
+    const child = lastChild()
+    child.emit('close', 3, null)
+    const outcome = expectExited(await running.done)
+    expect(outcome.code).toBe(3)
+    expect(outcome.signal).toBeNull()
+    expect(runningProcessCount()).toBe(0)
+    child.kill('SIGKILL')
+  })
+
   it('keeps only the last STDERR_TAIL_CHARS code units of stderr', async () => {
     // Ends on its own rather than with process.exit(), which can drop the end
     // of output still being written to the pipe
@@ -259,6 +282,26 @@ describe('stopping a process', () => {
     expect(await running.done).toEqual({ kind: 'cancelled' })
     expect(Date.now() - killed).toBeLessThan(CLOSE_GRACE_MS / 2)
   })
+
+  // The grandchild leaves the process group, so the kill doesn't reach it and
+  // it holds the pipes open through the close grace
+  it.skipIf(process.platform === 'win32')(
+    'keeps the first reason, and ignores more output, while draining after a kill',
+    async () => {
+      const script = withGrandchild(
+        'gc.unref(); setTimeout(() => {}, 60_000)',
+        "{ stdio: 'inherit', detached: true }"
+      )
+      const running = node(script, [pidFile])
+      leftovers.push(await grandchildPid())
+      const child = lastChild()
+      running.kill()
+      await waitFor(() => child.signalCode !== null)
+      child.stdout?.emit('data', Buffer.alloc(STDOUT_MAX_BYTES + 1))
+      child.stderr?.emit('error', new Error('read failed'))
+      expect(await running.done).toEqual({ kind: 'cancelled' })
+    }
+  )
 
   it('keeps the first reason when a second one comes while stopping', async () => {
     const running = node('setTimeout(() => {}, 60_000)', [], { timeoutMs: 1 })
