@@ -2,7 +2,8 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { cancelThumbnailsOnUnload, registerIpcHandlers } from './ipc'
+import { cancelWorkOnUnload, registerIpcHandlers } from './ipc'
+import { closeExports, removeExportFilesSync } from './exportVideo'
 import { killAllProcesses } from './runProcess'
 import { closeThumbnailQueue, withMacInstallDirs } from './ffmpeg'
 import { handleMediaProtocol, registerMediaScheme } from './media'
@@ -30,9 +31,10 @@ function createWindow(): void {
     height: 760,
     // Below this the layout can't fit: the clip row keeps its height, so the
     // player's controls would spill over it, and the controls row doesn't
-    // wrap. Everything but the video takes ~420px of height with a clip card
-    // in the row, so 700 leaves the video ~280px; the controls row needs ~700px
-    // of width, plus a margin.
+    // wrap. Everything but the video takes ~440px of height with a clip card
+    // in the row and the export bar idle, so 700 leaves the video ~260px
+    // (~150px while the export bar shows an error with a full detail box);
+    // the controls row needs ~700px of width, plus a margin.
     minWidth: 760,
     minHeight: 700,
     // Sizes are of the page, not the frame, so the minimum holds whatever
@@ -64,7 +66,7 @@ function createWindow(): void {
     event.preventDefault()
   })
 
-  cancelThumbnailsOnUnload(mainWindow.webContents)
+  cancelWorkOnUnload(mainWindow.webContents)
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
@@ -112,14 +114,21 @@ app.on('window-all-closed', () => {
   }
 })
 
+// Stops everything on the way out. The thumbnail queue and exports are closed
+// first, so a slot freed by a kill starts no queued extraction and the
+// running export starts no further step. The export's files are deleted after
+// the sweep has sent its kills, without waiting for the export's own cleanup.
+function stopAllWork(): void {
+  closeThumbnailQueue()
+  closeExports()
+  killAllProcesses()
+  removeExportFilesSync()
+}
+
 // A child process outlives the app on macOS and Linux, so kill every one still
 // running on the way out. `exit` also covers ways of quitting that skip
-// `will-quit`; killing twice is harmless. The thumbnail queue is closed first,
-// so a slot freed by a kill starts no queued extraction.
-app.on('will-quit', () => {
-  closeThumbnailQueue()
-  killAllProcesses()
-})
+// `will-quit`; killing twice is harmless.
+app.on('will-quit', stopAllWork)
 process.on('exit', killAllProcesses)
 
 // Each child runs in its own process group, so Ctrl+C in `npm run dev` (or a
@@ -127,8 +136,7 @@ process.on('exit', killAllProcesses)
 // without emitting `exit`. Kill first, in case quitting is held up.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => {
-    closeThumbnailQueue()
-    killAllProcesses()
+    stopAllWork()
     app.quit()
   })
 }

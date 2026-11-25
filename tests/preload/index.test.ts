@@ -64,7 +64,7 @@ describe('preload', () => {
     }
 
     await api.openFile()
-    await api.saveFile()
+    await api.saveFile(input)
     await api.checkFfmpeg()
     await api.getThumbnail('a' as ClipId, input, 2.5)
     await api.cancelThumbnail('a' as ClipId)
@@ -74,7 +74,7 @@ describe('preload', () => {
 
     expect(ipcRenderer.invoke.mock.calls).toEqual([
       [IPC.openFile],
-      [IPC.saveFile],
+      [IPC.saveFile, input],
       [IPC.checkFfmpeg],
       [IPC.getThumbnail, 'a', input, 2.5],
       [IPC.cancelThumbnail, 'a'],

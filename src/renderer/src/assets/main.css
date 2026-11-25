@@ -39,6 +39,10 @@
   --region-invalid-fill: rgba(123, 8, 40, 0.18);
   --danger-border-soft: rgba(123, 8, 40, 0.35);
 
+  /* Export error detail box */
+  --detail-bg: #fff;
+  --detail-border: rgba(123, 8, 40, 0.25);
+
   /* Modal colors the mockup writes inline */
   --backdrop: rgba(21, 25, 43, 0.6);
   --modal-shadow: rgba(21, 25, 43, 0.4);
@@ -338,14 +342,14 @@ body {
 }
 .timestamp {
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 12px;
   color: var(--text);
   background: var(--placeholder-bg);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   letter-spacing: 0.05em;
-  min-width: 110px;
+  min-width: 96px;
   text-align: center;
 }
 .spacer {
@@ -359,23 +363,23 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 14px;
+  gap: 1px;
+  padding: 3px 10px;
   border: 1px solid var(--dusk-blue);
   border-radius: 4px;
   background: var(--dusk-blue-tint);
   color: var(--text);
   font-family: inherit;
   cursor: default;
-  min-width: 130px;
+  min-width: 112px;
 }
 .mark-btn-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 .mark-btn-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--dusk-blue);
   text-transform: uppercase;
@@ -383,12 +387,13 @@ body {
 }
 .mark-btn-time {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 11px;
   color: var(--text);
   letter-spacing: 0.03em;
 }
 .mark-btn-hint {
-  font-size: 10px;
+  font-size: 9px;
+  line-height: 12px;
   color: var(--text-muted);
 }
 .mark-btn-hint kbd {
@@ -396,8 +401,9 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 0 4px;
-  font-size: 10px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 10px;
 }
 .mark-btn.invalid {
   border-color: var(--danger);
@@ -525,10 +531,10 @@ body {
 .sequence-scroll {
   /* A card's height, worked out from its parts so the placeholder can match
      it and the row is the same height with or without clips: the thumbnail
-     (16:9 of the 138px inside the padding) plus 115px of padding and border
-     (22), filename and times (14 each), duration badge (17), buttons (22 plus
-     2 above) and the four 6px gaps (24). */
-  --clip-card-height: calc((160px - 22px) * 9 / 16 + 115px);
+     (16:9 of the 138px inside the padding) plus 95px of padding and border
+     (22), filename (14), duration badge (17), buttons (22 plus 2 above) and
+     the three 6px gaps (18). */
+  --clip-card-height: calc((160px - 22px) * 9 / 16 + 95px);
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -586,15 +592,6 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.clip-times {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 .clip-duration {
   align-self: flex-start;
@@ -655,6 +652,151 @@ body {
   font-size: 22px;
   line-height: 1;
   color: var(--placeholder-blue);
+}
+
+/* ── Export bar ── */
+/* Doesn't grow, so the player gives up the height it needs.
+   Idle, running, cancelling and success share one height, success's: a 2px
+   top edge (transparent in idle), 8px padding above and below, and two 16px
+   lines with a 4px gap. 54px in all. The error state keeps the mockup's
+   spacing and grows when it has a detail box or a temp folder line. So the
+   player doesn't change size as an export goes from idle to running to
+   success. */
+.export-bar {
+  flex: none;
+  min-height: calc(2px + 8px + 16px + 4px + 16px + 8px);
+  background: var(--surface);
+  border-top: 2px solid transparent;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.export-bar .btn {
+  margin-top: 1px;
+}
+/* Idle summary: one line, so the bar keeps its height; the full text is in a title */
+.export-info {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-info strong {
+  color: var(--text);
+}
+.export-status {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+.export-status strong {
+  color: var(--text);
+}
+/* The heading line: one line with an ellipsis, so running and idle are the same height */
+.export-step {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-step-file,
+.export-temp-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+.export-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.export-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-temp {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Running and cancelling: a dusk blue top edge marks the bar as active (no
+   tint, unlike success) */
+.export-bar--running {
+  border-top-color: var(--dusk-blue);
+}
+.export-bar--running .export-status strong {
+  color: var(--dusk-blue);
+}
+
+/* Success. The palette has no green, so success uses dusk blue. */
+/* The icon and buttons are centred on the two lines, not on the first as in
+   the mockup */
+.export-bar--success {
+  background: var(--dusk-blue-tint);
+  border-top-color: var(--dusk-blue);
+}
+.export-bar--success .export-status {
+  gap: 4px;
+}
+.export-bar--success .export-icon {
+  background: var(--dusk-blue);
+  color: var(--cta-text);
+}
+.export-bar--success .export-status strong {
+  color: var(--dusk-blue);
+}
+
+/* Error */
+/* Top-aligned, since it grows with the detail box. Keeps the mockup's 10px
+   padding, and is never shorter than 60px. */
+.export-bar--error {
+  min-height: calc(2px + 10px + 16px + 6px + 16px + 10px);
+  padding: 10px 16px;
+  align-items: flex-start;
+  background: var(--amaranth-tint);
+  border-top-color: var(--danger);
+}
+.export-bar--error .export-icon {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.export-bar--error .export-status strong {
+  color: var(--danger);
+}
+/* ffmpeg's lines keep their layout and the mismatch columns stay aligned, so
+   no wrapping: the box scrolls both ways */
+.export-error-detail {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--detail-bg);
+  border: 1px solid var(--detail-border);
+  border-radius: 4px;
+  padding: 6px 10px;
+  white-space: pre;
+  max-height: 96px;
+  overflow: auto;
 }
 
 /* ── Modal ── */

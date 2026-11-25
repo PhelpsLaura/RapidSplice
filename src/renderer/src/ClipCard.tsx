@@ -16,7 +16,7 @@ interface Props {
   onRemove: (id: ClipId) => void
 }
 
-// One clip in the sequence: its thumbnail, filename, times, duration and the
+// One clip in the sequence: its thumbnail, filename, duration and the
 // move and delete buttons. `←` is disabled on the first card and `→` on the
 // last, rather than hidden, so every card keeps the same shape.
 const ClipCard = memo(function ClipCard({
@@ -33,9 +33,6 @@ const ClipCard = memo(function ClipCard({
       <ClipThumb thumbnail={thumbnail} startTime={clip.startTime} />
       <div className="clip-filename" title={name}>
         {name}
-      </div>
-      <div className="clip-times">
-        {formatClockTime(clip.startTime)} <span>→</span> {formatClockTime(clip.endTime)}
       </div>
       <div className="clip-duration">{formatDuration(clip.endTime - clip.startTime)}</div>
       <div className="clip-actions">

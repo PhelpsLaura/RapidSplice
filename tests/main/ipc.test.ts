@@ -1,10 +1,18 @@
 // @vitest-environment node
 import { EventEmitter } from 'events'
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
-import { BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { AbsolutePath, ExportProgress, JpegBytes } from '../../src/shared/types'
+import { BrowserWindow, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import type {
+  AbsolutePath,
+  ExportJob,
+  ExportProgress,
+  ExportResult,
+  JpegBytes
+} from '../../src/shared/types'
 import { IPC } from '../../src/shared/ipc'
-import { showOpenVideoDialog } from '../../src/main/dialogs'
+import { showOpenVideoDialog, showSaveVideoDialog } from '../../src/main/dialogs'
+import { isExportedFile } from '../../src/main/exportOutputs'
+import { cancelExport, cancelExportFrom, startExport } from '../../src/main/exportVideo'
 import {
   cancelThumbnail,
   cancelWindowThumbnails,
@@ -13,11 +21,7 @@ import {
   parseThumbnailArgs,
   requestThumbnail
 } from '../../src/main/ffmpeg'
-import {
-  cancelThumbnailsOnUnload,
-  registerIpcHandlers,
-  sendExportProgress
-} from '../../src/main/ipc'
+import { cancelWorkOnUnload, registerIpcHandlers, sendExportProgress } from '../../src/main/ipc'
 
 type Listener = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
@@ -31,10 +35,22 @@ vi.mock('electron', () => ({
       registered.push([channel, listener])
     }
   },
-  BrowserWindow: { fromWebContents: vi.fn() }
+  BrowserWindow: { fromWebContents: vi.fn() },
+  shell: { showItemInFolder: vi.fn() }
 }))
 
-vi.mock('../../src/main/dialogs', () => ({ showOpenVideoDialog: vi.fn() }))
+vi.mock('../../src/main/dialogs', () => ({
+  showOpenVideoDialog: vi.fn(),
+  showSaveVideoDialog: vi.fn()
+}))
+
+vi.mock('../../src/main/exportVideo', () => ({
+  startExport: vi.fn(),
+  cancelExport: vi.fn(),
+  cancelExportFrom: vi.fn()
+}))
+
+vi.mock('../../src/main/exportOutputs', () => ({ isExportedFile: vi.fn() }))
 
 vi.mock('../../src/main/ffmpeg', () => ({
   checkFfmpeg: vi.fn(),
@@ -89,6 +105,65 @@ describe('openFile handler', () => {
     expect(await invoke(IPC.openFile)).toBe('/videos/clip.mp4')
     expect(BrowserWindow.fromWebContents).toHaveBeenCalledWith(sender)
     expect(showOpenVideoDialog).toHaveBeenCalledWith(window)
+  })
+})
+
+describe('saveFile handler', () => {
+  it("shows the save dialog on the sender's window with the source argument", async () => {
+    const window = {} as BrowserWindow
+    vi.mocked(BrowserWindow.fromWebContents).mockReturnValue(window)
+    vi.mocked(showSaveVideoDialog).mockResolvedValue('/videos/out.mp4' as AbsolutePath)
+
+    expect(await invoke(IPC.saveFile, '/videos/clip.mp4')).toBe('/videos/out.mp4')
+    expect(BrowserWindow.fromWebContents).toHaveBeenCalledWith(sender)
+    expect(showSaveVideoDialog).toHaveBeenCalledWith(window, '/videos/clip.mp4')
+  })
+})
+
+describe('exportVideo handler', () => {
+  it('passes the sender and the raw arguments to startExport and returns its result', async () => {
+    const job = { clips: [], outputPath: '/videos/out.mp4' } as unknown as ExportJob
+    const result: ExportResult = { status: 'cancelled' }
+    vi.mocked(startExport).mockResolvedValue(result)
+
+    expect(await invoke(IPC.exportVideo, job)).toBe(result)
+    expect(startExport).toHaveBeenCalledExactlyOnceWith(sender, [job])
+  })
+})
+
+describe('cancelExport handler', () => {
+  it('cancels the running export', async () => {
+    expect(await invoke(IPC.cancelExport)).toBeUndefined()
+    expect(cancelExport).toHaveBeenCalledExactlyOnceWith()
+  })
+})
+
+describe('showInFolder handler', () => {
+  it('reveals an exported file', async () => {
+    vi.mocked(isExportedFile).mockReturnValue(true)
+
+    expect(await invoke(IPC.showInFolder, '/videos/out.mp4')).toBeUndefined()
+    expect(isExportedFile).toHaveBeenCalledWith('/videos/out.mp4')
+    expect(shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith('/videos/out.mp4')
+  })
+
+  it('ignores a path that was not exported', async () => {
+    vi.mocked(isExportedFile).mockReturnValue(false)
+
+    expect(await invoke(IPC.showInFolder, '/videos/clip.mp4')).toBeUndefined()
+    expect(shell.showItemInFolder).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no arguments', []],
+    ['two arguments', ['/videos/out.mp4', '/videos/out.mp4']],
+    ['a non-string', [42]],
+    ['a relative path', ['out.mp4']]
+  ])('ignores %s', async (_name, args) => {
+    vi.mocked(isExportedFile).mockReturnValue(true)
+
+    expect(await invoke(IPC.showInFolder, ...args)).toBeUndefined()
+    expect(shell.showItemInFolder).not.toHaveBeenCalled()
   })
 })
 
@@ -160,7 +235,7 @@ describe('cancelThumbnail handler', () => {
   })
 })
 
-describe('cancelThumbnailsOnUnload', () => {
+describe('cancelWorkOnUnload', () => {
   // A WebContents that emits events like Electron's; its id can't be read
   // once `alive` is false, as with a destroyed WebContents
   function fakeWebContents(): { contents: WebContents; destroy: () => void } {
@@ -182,9 +257,10 @@ describe('cancelThumbnailsOnUnload', () => {
 
   it('cancels on a reload', () => {
     const { contents } = fakeWebContents()
-    cancelThumbnailsOnUnload(contents)
+    cancelWorkOnUnload(contents)
     contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 
   it.each([
@@ -192,25 +268,28 @@ describe('cancelThumbnailsOnUnload', () => {
     ['a subframe navigation', { isMainFrame: false, isSameDocument: false }]
   ])('cancels nothing on %s', (_name, details) => {
     const { contents } = fakeWebContents()
-    cancelThumbnailsOnUnload(contents)
+    cancelWorkOnUnload(contents)
     contents.emit('did-start-navigation', details)
     expect(cancelWindowThumbnails).not.toHaveBeenCalled()
+    expect(cancelExportFrom).not.toHaveBeenCalled()
   })
 
   it('cancels when the renderer process is gone', () => {
     const { contents } = fakeWebContents()
-    cancelThumbnailsOnUnload(contents)
+    cancelWorkOnUnload(contents)
     contents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 
   it('cancels once on destroyed, after the id can no longer be read', () => {
     const { contents, destroy } = fakeWebContents()
-    cancelThumbnailsOnUnload(contents)
+    cancelWorkOnUnload(contents)
     destroy()
     contents.emit('destroyed')
     contents.emit('destroyed')
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 })
 

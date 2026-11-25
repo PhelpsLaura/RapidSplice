@@ -286,7 +286,7 @@ describe('stopping a process', () => {
   // The grandchild leaves the process group, so the kill doesn't reach it and
   // it holds the pipes open through the close grace
   it.skipIf(process.platform === 'win32')(
-    'keeps the first reason, and ignores more output, while draining after a kill',
+    'keeps the first reason while draining after a kill',
     async () => {
       const script = withGrandchild(
         'gc.unref(); setTimeout(() => {}, 60_000)',

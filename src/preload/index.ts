@@ -13,7 +13,7 @@ function invoke<M extends InvokeMethod>(
 
 const api: ElectronAPI = {
   openFile: () => invoke('openFile'),
-  saveFile: () => invoke('saveFile'),
+  saveFile: (sourceFile) => invoke('saveFile', sourceFile),
   checkFfmpeg: () => invoke('checkFfmpeg'),
   getThumbnail: (clipId, sourceFile, time) => invoke('getThumbnail', clipId, sourceFile, time),
   cancelThumbnail: (clipId) => invoke('cancelThumbnail', clipId),

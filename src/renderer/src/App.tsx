@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import ClipSequence from './ClipSequence'
+import ExportBar from './ExportBar'
 import FfmpegMissingModal from './FfmpegMissingModal'
 import OpenVideoModal from './OpenVideoModal'
 import Player from './Player'
@@ -37,8 +38,8 @@ function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      {/* Inert behind a modal, so Tab can't reach the toolbar, the player or
-          the clip row. Otherwise the toolbar's Open could load a file behind
+      {/* Inert behind a modal, so Tab can't reach the toolbar, the player,
+          the clip row or the export bar. Otherwise the toolbar's Open could load a file behind
           the ffmpeg modal, and the player's own controls would then answer
           the keyboard even with shortcuts off. */}
       <div className="app-content" inert={ffmpegMissing || showOpenModal}>
@@ -59,6 +60,7 @@ function App(): React.JSX.Element {
           onAddClip={addClip}
         />
         <ClipSequence clips={clips} onMove={moveClip} onRemove={removeClip} />
+        <ExportBar clips={clips} platform={window.api.platform} />
       </div>
       {ffmpegMissing && (
         <FfmpegMissingModal

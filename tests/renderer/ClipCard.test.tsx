@@ -73,12 +73,12 @@ describe('ClipCard', () => {
     expect(thumb()).toContainElement(img)
   })
 
-  it('shows the filename with its full name on hover, the times and the duration', () => {
+  it('shows the filename with its full name on hover and the duration, but no times', () => {
     renderCard()
     const filename = document.querySelector('.clip-filename')!
     expect(filename).toHaveTextContent(NAME)
     expect(filename).toHaveAttribute('title', NAME)
-    expect(document.querySelector('.clip-times')).toHaveTextContent('00:00:12 → 00:00:50')
+    expect(document.querySelector('.clip-card')).not.toHaveTextContent('00:00:50')
     expect(document.querySelector('.clip-duration')).toHaveTextContent(/^38s$/)
   })
 

@@ -1,6 +1,14 @@
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
-import type { AbsolutePath, Clip, ClipId, FfmpegCheckResult, JpegBytes } from '../../shared/types'
+import type {
+  AbsolutePath,
+  Clip,
+  ClipId,
+  ExportProgress,
+  ExportResult,
+  FfmpegCheckResult,
+  JpegBytes
+} from '../../shared/types'
 import { canSwap, isValidRange } from './marks'
 
 // A clip's thumbnail, keyed by clip id in `thumbnails`. `url` is a Blob URL
@@ -8,8 +16,18 @@ import { canSwap, isValidRange } from './marks'
 export type Thumbnail =
   { status: 'loading' } | { status: 'ready'; url: string } | { status: 'failed' }
 
-// The editor's state. It has every field of the parent spec's Data Model
-// except `export`, which a later subtask adds.
+// The export bar's state. `running` and `success` keep the snapshot of clips
+// the export was started with, so the status and success lines describe what
+// was exported even after the clip list is edited. `cancelling` lasts from
+// Cancel until main has stopped ffmpeg and deleted the files.
+export type ExportState =
+  | { status: 'idle' }
+  | { status: 'running'; clips: [Clip, ...Clip[]]; progress: ExportProgress | null } // null until the first progress event
+  | { status: 'cancelling' }
+  | { status: 'success'; clips: [Clip, ...Clip[]]; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
+  | { status: 'error'; reason: string; detail: string | null; tempDir: AbsolutePath | null } // until Dismiss or the next export
+
+// The editor's state: every field of the parent spec's Data Model
 export interface EditorState {
   ffmpeg: FfmpegCheckResult | null // null until the first check finishes
   // null until the first file is opened
@@ -22,6 +40,7 @@ export interface EditorState {
   clips: Clip[] // order = export order
   // Exactly one entry per clip, added with it and removed with it
   thumbnails: Record<ClipId, Thumbnail>
+  export: ExportState
 }
 
 interface Actions {
@@ -39,6 +58,8 @@ interface Actions {
   // after Out); otherwise does nothing. The only reordering there is, and only
   // ever at the user's request.
   swapMarks: () => void
+  // addClip, moveClip and removeClip each dismiss a success state when they
+  // change the clips, since it no longer describes the list on screen.
   // Appends the pending clip. In/Out are kept, so the user can see what was
   // just added and mark a nearby clip from there. Does nothing with no file or
   // when the range isn't valid, so no caller can add an invalid clip.
@@ -51,6 +72,17 @@ interface Actions {
   // Removes the clip and its thumbnail. A loading thumbnail's request is
   // cancelled; a ready one's Blob URL is revoked. Does nothing for an unknown id.
   removeClip: (id: ClipId) => void
+  // Opens the save dialog, then runs the export of a snapshot of the clips.
+  // Does nothing while an export is running or cancelling, while the dialog is
+  // open, or with no clips. A cancelled dialog leaves the state as it was.
+  // Resolves when the export has finished; never rejects.
+  startExport: () => Promise<void>
+  // Running → cancelling, and asks main to stop. Does nothing in other states.
+  cancelExport: () => void
+  // Success or error → idle; does nothing in other states
+  dismissExport: () => void
+  // Reveals the exported file; only in the success state
+  showExportInFolder: () => void
 }
 
 export const useStore = create<EditorState & Actions>()((set, get) => {
@@ -98,11 +130,71 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     }
   }
 
+  // The export state after a change to the clips: success is dismissed, and
+  // every other state is kept (running keeps its snapshot; an error stays
+  // until Dismiss or the next export)
+  const exportAfterClipChange = (): ExportState => {
+    const current = get().export
+    return current.status === 'success' ? { status: 'idle' } : current
+  }
+
+  // For calls nothing waits on. The `try` also catches a synchronous throw.
+  const callWithoutWaiting = async (what: string, call: () => Promise<void>): Promise<void> => {
+    try {
+      await call()
+    } catch (e) {
+      console.error(what, e)
+    }
+  }
+
+  // True while the save dialog is open, so a second click can't open another
+  let saveDialogOpen = false
+
+  // The state an export's result leads to. Applied from running or
+  // cancelling: a result that arrives after Cancel (too late to stop it)
+  // still shows.
+  const settleExport = (clips: [Clip, ...Clip[]], result: ExportResult): void => {
+    const { status } = get().export
+    if (status !== 'running' && status !== 'cancelling') return
+    switch (result.status) {
+      case 'success':
+        set({ export: { status: 'success', clips, outputPath: result.outputPath } })
+        return
+      case 'cancelled':
+        set({ export: { status: 'idle' } })
+        return
+      case 'error':
+        set({
+          export: {
+            status: 'error',
+            reason: result.reason,
+            detail: result.detail,
+            tempDir: result.tempDir
+          }
+        })
+        return
+    }
+  }
+
+  const lostContact = (e: unknown): void => {
+    // The handlers never throw, but IPC itself can fail
+    console.error('export failed', e)
+    set({
+      export: {
+        status: 'error',
+        reason: 'Lost contact with the export process.',
+        detail: e instanceof Error ? e.message : String(e),
+        tempDir: null
+      }
+    })
+  }
+
   return {
     ffmpeg: null,
     player: null,
     clips: [],
     thumbnails: {},
+    export: { status: 'idle' },
 
     // `ffmpeg` keeps its last value while a re-check runs, so the modal stays up
     runFfmpegCheck: async () => {
@@ -152,7 +244,8 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       }
       set({
         clips: [...clips, clip],
-        thumbnails: { ...thumbnails, [clip.id]: { status: 'loading' } }
+        thumbnails: { ...thumbnails, [clip.id]: { status: 'loading' } },
+        export: exportAfterClipChange()
       })
       void requestThumbnail(clip)
     },
@@ -165,7 +258,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       const next = [...clips]
       next[from] = clips[to]
       next[to] = clips[from]
-      set({ clips: next })
+      set({ clips: next, export: exportAfterClipChange() })
     },
 
     removeClip: (id) => {
@@ -175,9 +268,69 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       // A copy, so zustand sees a new object
       const rest = { ...thumbnails }
       delete rest[id]
-      set({ clips: clips.filter((c) => c.id !== id), thumbnails: rest })
+      set({
+        clips: clips.filter((c) => c.id !== id),
+        thumbnails: rest,
+        export: exportAfterClipChange()
+      })
       if (thumbnail?.status === 'loading') void cancelThumbnailRequest(id)
       if (thumbnail?.status === 'ready') URL.revokeObjectURL(thumbnail.url)
+    },
+
+    startExport: async () => {
+      const { clips, export: current } = get()
+      if (current.status === 'running' || current.status === 'cancelling') return
+      if (saveDialogOpen || clips.length === 0) return
+      const [first, ...rest] = clips
+      const snapshot: [Clip, ...Clip[]] = [first, ...rest]
+
+      let outputPath: AbsolutePath | null
+      saveDialogOpen = true
+      try {
+        outputPath = await window.api.saveFile(first.sourceFile)
+      } catch (e) {
+        lostContact(e)
+        return
+      } finally {
+        saveDialogOpen = false
+      }
+      if (outputPath === null) return
+
+      set({ export: { status: 'running', clips: snapshot, progress: null } })
+      let unsubscribe: (() => void) | null = null
+      try {
+        // Only while running, so a late event can't undo Cancel
+        unsubscribe = window.api.onExportProgress((progress) => {
+          const state = get().export
+          if (state.status === 'running') set({ export: { ...state, progress } })
+        })
+        const result = await window.api.exportVideo({ clips: snapshot, outputPath })
+        settleExport(snapshot, result)
+      } catch (e) {
+        lostContact(e)
+      } finally {
+        unsubscribe?.()
+      }
+    },
+
+    cancelExport: () => {
+      if (get().export.status !== 'running') return
+      set({ export: { status: 'cancelling' } })
+      // The state leaves `cancelling` when exportVideo resolves
+      void callWithoutWaiting('export cancel failed', () => window.api.cancelExport())
+    },
+
+    dismissExport: () => {
+      const { status } = get().export
+      if (status === 'success' || status === 'error') set({ export: { status: 'idle' } })
+    },
+
+    showExportInFolder: () => {
+      const state = get().export
+      if (state.status !== 'success') return
+      void callWithoutWaiting('show in folder failed', () =>
+        window.api.showInFolder(state.outputPath)
+      )
     }
   }
 })

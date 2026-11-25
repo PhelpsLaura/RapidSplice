@@ -43,12 +43,17 @@ export type ExportProgress =
 export type ExportResult =
   | { status: 'success'; outputPath: AbsolutePath }
   | { status: 'cancelled' }
-  | { status: 'error'; message: string } // message may be multi-line (mismatch detail, ffmpeg stderr tail)
+  // `reason` is one line. `detail` may be several (the mismatched properties,
+  // or ffmpeg's stderr tail); null when there's nothing more to show.
+  // `tempDir` is the temp folder kept for debugging, or null when there is none.
+  | { status: 'error'; reason: string; detail: string | null; tempDir: AbsolutePath | null }
 
 // Shape of `window.api`, exposed by the preload
 export interface ElectronAPI {
   openFile: () => Promise<AbsolutePath | null>
-  saveFile: () => Promise<AbsolutePath | null>
+  // Opens in `sourceFile`'s folder, named after it, when it's a file the user
+  // opened; otherwise with no default
+  saveFile: (sourceFile: AbsolutePath) => Promise<AbsolutePath | null>
   checkFfmpeg: () => Promise<FfmpegCheckResult>
   // `clipId` names the request, so cancelThumbnail can stop it
   getThumbnail: (
@@ -62,6 +67,7 @@ export interface ElectronAPI {
   exportVideo: (job: ExportJob) => Promise<ExportResult>
   cancelExport: () => Promise<void>
   onExportProgress: (cb: (progress: ExportProgress) => void) => () => void // returns unsub fn
+  // Only for a file exported this session; does nothing for any other path
   showInFolder: (path: AbsolutePath) => Promise<void>
   platform: NodeJS.Platform // 'darwin' | 'win32' | 'linux' … — used only for labels like "Show in Finder"
 }

@@ -1,7 +1,9 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { ExportProgress } from '../shared/types'
 import { IPC, type InvokeMethod, type InvokeResult } from '../shared/ipc'
-import { showOpenVideoDialog } from './dialogs'
+import { showOpenVideoDialog, showSaveVideoDialog } from './dialogs'
+import { isExportedFile } from './exportOutputs'
+import { cancelExport, cancelExportFrom, startExport } from './exportVideo'
 import {
   cancelThumbnail,
   cancelWindowThumbnails,
@@ -10,6 +12,7 @@ import {
   parseThumbnailArgs,
   requestThumbnail
 } from './ffmpeg'
+import { toAbsolutePath } from './paths'
 
 // One handler per invoke method; a missing handler or a wrong result type
 // fails to compile. `args` is `unknown[]` because ipcMain.handle types it as
@@ -24,27 +27,30 @@ type Handlers = {
   ) => InvokeResult<M> | Promise<InvokeResult<M>>
 }
 
-// Cancels the window's thumbnail requests when it leaves the page that made
-// them (a reload, or any other navigation) or closes. Call once per window,
-// when it's created.
-export function cancelThumbnailsOnUnload(sender: WebContents): void {
+// Cancels the window's thumbnail requests and its export when it leaves the
+// page that made them (a reload, or any other navigation) or closes. Call once
+// per window, when it's created.
+export function cancelWorkOnUnload(sender: WebContents): void {
   // Read now: a destroyed WebContents' properties can't be read
   const windowId = sender.id
+  const cancelWork = (): void => {
+    cancelWindowThumbnails(windowId)
+    cancelExportFrom(windowId)
+  }
   sender.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) cancelWindowThumbnails(windowId)
+    if (details.isMainFrame && !details.isSameDocument) cancelWork()
   })
-  sender.on('render-process-gone', () => cancelWindowThumbnails(windowId))
-  sender.once('destroyed', () => cancelWindowThumbnails(windowId))
+  sender.on('render-process-gone', cancelWork)
+  sender.once('destroyed', cancelWork)
 }
 
-// Apart from openFile, checkFfmpeg and the thumbnail methods, stubs for now. Later
-// subtasks replace each one with real logic; inputs are ignored until then.
 const handlers: Handlers = {
   // The window that asked, so the dialog is a sheet on it on macOS
   openFile: (_args, event) => showOpenVideoDialog(BrowserWindow.fromWebContents(event.sender)),
 
-  // Subtask 8
-  saveFile: () => null,
+  // The first clip's source, which the dialog checks before using
+  saveFile: (args, event) =>
+    showSaveVideoDialog(BrowserWindow.fromWebContents(event.sender), args[0]),
 
   checkFfmpeg: () => checkFfmpeg(),
 
@@ -59,13 +65,16 @@ const handlers: Handlers = {
     if (clipId !== null) cancelThumbnail(event.sender.id, clipId)
   },
 
-  // Subtask 8
-  exportVideo: () => ({
-    status: 'error',
-    message: 'Export not implemented yet'
-  }),
-  cancelExport: () => {},
-  showInFolder: () => {}
+  exportVideo: (args, event) => startExport(event.sender, args),
+
+  cancelExport: () => cancelExport(),
+
+  // Only a file this session exported, so the renderer can't reveal others
+  showInFolder: (args) => {
+    if (args.length !== 1 || typeof args[0] !== 'string') return
+    const path = toAbsolutePath(args[0])
+    if (path !== null && isExportedFile(path)) shell.showItemInFolder(path)
+  }
 }
 
 export function registerIpcHandlers(): void {

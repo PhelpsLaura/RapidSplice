@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import type {
   AbsolutePath,
   ElectronAPI,
+  ExportProgress,
+  ExportResult,
   FfmpegCheckResult,
   JpegBytes
 } from '../../src/shared/types'
@@ -24,6 +26,14 @@ const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
 const openFile = vi.fn<ElectronAPI['openFile']>()
 const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
 const cancelThumbnail = vi.fn<ElectronAPI['cancelThumbnail']>()
+const saveFile = vi.fn<ElectronAPI['saveFile']>()
+const exportVideo = vi.fn<ElectronAPI['exportVideo']>()
+const cancelExport = vi.fn<ElectronAPI['cancelExport']>()
+const onExportProgress = vi.fn<ElectronAPI['onExportProgress']>()
+const showInFolder = vi.fn<ElectronAPI['showInFolder']>()
+const unsubscribeProgress = vi.fn()
+// The progress callback the store last subscribed
+let pushProgress: (progress: ExportProgress) => void = () => {}
 const probe = vi.mocked(loadDuration)
 
 // React reports act() warnings through console.error; fail on any of them
@@ -40,6 +50,19 @@ beforeEach(() => {
   getThumbnail.mockReturnValue(new Promise(() => {}))
   cancelThumbnail.mockReset()
   cancelThumbnail.mockResolvedValue(undefined)
+  saveFile.mockReset()
+  exportVideo.mockReset()
+  cancelExport.mockReset()
+  cancelExport.mockResolvedValue(undefined)
+  showInFolder.mockReset()
+  showInFolder.mockResolvedValue(undefined)
+  unsubscribeProgress.mockReset()
+  pushProgress = () => {}
+  onExportProgress.mockReset()
+  onExportProgress.mockImplementation((cb) => {
+    pushProgress = cb
+    return unsubscribeProgress
+  })
   probe.mockReset()
   consoleError = vi.spyOn(console, 'error')
   // jsdom doesn't implement playback and reports it through console.error
@@ -50,17 +73,19 @@ beforeEach(() => {
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
   // jsdom has no scrollIntoView; the clip row calls it on each added card
   Element.prototype.scrollIntoView = vi.fn()
-  const api: Pick<
-    ElectronAPI,
-    'checkFfmpeg' | 'openFile' | 'getThumbnail' | 'cancelThumbnail' | 'platform'
-  > = {
+  const api: ElectronAPI = {
     checkFfmpeg,
     openFile,
     getThumbnail,
     cancelThumbnail,
+    saveFile,
+    exportVideo,
+    cancelExport,
+    onExportProgress,
+    showInFolder,
     platform: 'darwin'
   }
-  window.api = api as ElectronAPI
+  window.api = api
   useStore.setState(useStore.getInitialState(), true)
 })
 
@@ -412,17 +437,18 @@ describe('App', () => {
     await renderReady()
     await openFromModal(FIRST, 120)
     addClipAt(10, 20)
-    addClipAt(30, 40)
-    const times = (): string[] =>
-      cards().map((card) => card.querySelector('.clip-times')?.textContent ?? '')
-    expect(times()).toEqual(['00:00:10 → 00:00:20', '00:00:30 → 00:00:40'])
+    addClipAt(30, 45)
+    // The clips' lengths tell the cards apart
+    const durations = (): string[] =>
+      cards().map((card) => card.querySelector('.clip-duration')?.textContent ?? '')
+    expect(durations()).toEqual(['10s', '15s'])
 
     fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Move clip right' }))
-    expect(times()).toEqual(['00:00:30 → 00:00:40', '00:00:10 → 00:00:20'])
+    expect(durations()).toEqual(['15s', '10s'])
 
     const deleted = useStore.getState().clips[0].id
     fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Delete clip' }))
-    expect(times()).toEqual(['00:00:10 → 00:00:20'])
+    expect(durations()).toEqual(['10s'])
     // Its thumbnail was still loading
     expect(cancelThumbnail).toHaveBeenCalledWith(deleted)
     expect(useStore.getState().clips).toHaveLength(1)
@@ -453,5 +479,93 @@ describe('App', () => {
     expect(fireEvent.keyDown(window, { key: 'i' })).toBe(true)
     expect(fireEvent.keyDown(window, { key: 'o' })).toBe(true)
     expect(useStore.getState().player).toMatchObject({ inPoint: 0, outPoint: 120 })
+  })
+
+  it('makes the export bar inert behind the open modal, showing No clips yet', async () => {
+    await renderReady()
+    const bar = document.querySelector('.export-bar')!
+    expect(bar.closest('[inert]')).not.toBeNull()
+    expect(bar).toHaveTextContent('No clips yet')
+  })
+
+  it('makes the export bar inert behind the ffmpeg modal', async () => {
+    checkFfmpeg.mockResolvedValue(ffmpegMissing)
+    render(<App />)
+    await checkFinished()
+    expect(document.querySelector('.export-bar')?.closest('[inert]')).not.toBeNull()
+  })
+
+  describe('export', () => {
+    const OUT = '/Users/me/out.mp4' as AbsolutePath
+    const bar = (): HTMLElement => document.querySelector<HTMLElement>('.export-bar')!
+    const barButton = (name: string): HTMLElement => within(bar()).getByRole('button', { name })
+
+    async function readyWithClips(): Promise<void> {
+      await renderReady()
+      await openFromModal(FIRST, 120)
+      addClipAt(10, 20)
+      addClipAt(30, 45)
+    }
+
+    it('leaves the bar idle when the save dialog is cancelled', async () => {
+      await readyWithClips()
+      saveFile.mockResolvedValueOnce(null)
+      fireEvent.click(barButton('Export'))
+      await settle()
+      expect(saveFile).toHaveBeenCalledExactlyOnceWith(FIRST)
+      expect(exportVideo).not.toHaveBeenCalled()
+      expect(bar()).toHaveTextContent('2 clips · 25s · first.mp4')
+    })
+
+    it('runs Export → save dialog → running → success → Show in Finder → Dismiss', async () => {
+      await readyWithClips()
+      const result = deferred<ExportResult>()
+      saveFile.mockResolvedValueOnce(OUT)
+      exportVideo.mockReturnValueOnce(result.promise)
+
+      fireEvent.click(barButton('Export'))
+      await settle()
+      expect(bar()).toHaveClass('export-bar--running')
+      expect(bar()).toHaveTextContent('Checking source formats')
+      expect(barButton('Export')).toBeDisabled()
+
+      act(() => pushProgress({ phase: 'trimming', clipIndex: 1 }))
+      expect(bar()).toHaveTextContent('Cutting clip 2 of 2 (first.mp4)')
+      act(() => pushProgress({ phase: 'concatenating' }))
+      expect(bar()).toHaveTextContent('Joining 2 clips')
+
+      result.resolve({ status: 'success', outputPath: OUT })
+      await settle()
+      expect(bar()).toHaveClass('export-bar--success')
+      expect(bar()).toHaveTextContent('Export complete')
+      expect(bar()).toHaveTextContent(OUT)
+
+      fireEvent.click(barButton('Show in Finder'))
+      expect(showInFolder).toHaveBeenCalledExactlyOnceWith(OUT)
+      await settle()
+
+      fireEvent.click(barButton('Dismiss'))
+      expect(bar()).not.toHaveClass('export-bar--success')
+      expect(bar()).toHaveTextContent('2 clips · 25s · first.mp4')
+    })
+
+    it('shows Cancelling… after Cancel, then idle when main confirms', async () => {
+      await readyWithClips()
+      const result = deferred<ExportResult>()
+      saveFile.mockResolvedValueOnce(OUT)
+      exportVideo.mockReturnValueOnce(result.promise)
+      fireEvent.click(barButton('Export'))
+      await settle()
+
+      fireEvent.click(barButton('Cancel'))
+      expect(bar()).toHaveTextContent('Cancelling…')
+      expect(barButton('Cancel')).toBeDisabled()
+      expect(barButton('Export')).toBeDisabled()
+      expect(cancelExport).toHaveBeenCalledTimes(1)
+
+      result.resolve({ status: 'cancelled' })
+      await settle()
+      expect(bar()).toHaveTextContent('2 clips · 25s · first.mp4')
+    })
   })
 })
