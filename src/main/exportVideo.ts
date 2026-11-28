@@ -19,18 +19,16 @@ import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 import { runProcess, type ProcessOutcome } from './runProcess'
 
-// A probe only reads headers, so it should finish at once. Cuts and the join
-// have no timeout: their time depends on the clip's length and the disk.
+// A probe only reads headers, so it should finish at once
 export const PROBE_TIMEOUT_MS = 30_000
 
 // More clips than anyone would mark by hand; keeps a bad request small
 export const MAX_CLIPS = 1000
 
-// The parent spec's minimum clip length, as in the renderer's isValidRange
+// Matches the renderer's isValidRange
 const MIN_CLIP_SECONDS = 0.01
 
-// Has no approved copy yet: shown only when an `fs` call fails unexpectedly
-// (e.g. writing the join's list file)
+// Shown when an `fs` call fails unexpectedly (e.g. writing the join's list file)
 const UNEXPECTED_REASON = 'Something went wrong during the export.'
 
 type ExportError = Extract<ExportResult, { status: 'error' }>
@@ -65,10 +63,9 @@ function parseClip(value: unknown): Clip | null {
   return { id: clipId as ClipId, sourceFile: source, startTime, endTime }
 }
 
-// The renderer's `exportVideo` arguments as a job, or null unless they are one
-// object whose output was chosen in the save dialog and whose clips (1 to
-// MAX_CLIPS) are from opened files and at least 10 ms long. Rebuilt from the
-// checked values, so no extra fields come through.
+// The output must have been chosen in the save dialog and every clip's source
+// must be an opened file. Rebuilt from the checked values, so no extra fields
+// come through.
 export function parseExportJob(args: unknown[]): ExportJob | null {
   if (args.length !== 1 || !isRecord(args[0])) return null
   const { clips, outputPath } = args[0]
@@ -121,7 +118,6 @@ function comparisonKey(path: string, platform: NodeJS.Platform): string {
 
 // The first source the output would overwrite, or null. Compares real paths,
 // so a symlink, a different letter case or Unicode form can't hide a match.
-// Never throws.
 export async function findSourceAtOutput(
   outputPath: AbsolutePath,
   sources: AbsolutePath[],
@@ -136,8 +132,7 @@ export async function findSourceAtOutput(
 
 // ─── Format check ─────────────────────────────────────────────────────────
 
-// Every property is a string, compared as written; a missing field, or one of
-// the wrong type, is 'unknown'
+// A missing field, or one of the wrong type, is 'unknown'
 export interface SourceFormat {
   video: {
     codec: string
@@ -162,8 +157,6 @@ function numberField(stream: Record<string, unknown>, key: string): string {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : UNKNOWN
 }
 
-// ffprobe's JSON (`-of json`) read into a SourceFormat: 'invalid' when it
-// isn't JSON with a `streams` array, 'no-video' when there's no video stream
 export function parseProbeOutput(stdout: string): SourceFormat | 'invalid' | 'no-video' {
   let parsed: unknown
   try {
@@ -385,7 +378,6 @@ function succeeded(
   return outcome.kind === 'exited' && outcome.code === 0
 }
 
-// The stderr tail without leading or trailing blank lines; null if empty
 function stderrDetail(stderr: string): string | null {
   const lines = stderr.replace(/\r\n/g, '\n').split('\n')
   while (lines.length > 0 && lines[0].trim() === '') lines.shift()
@@ -393,8 +385,7 @@ function stderrDetail(stderr: string): string | null {
   return lines.length === 0 ? null : lines.join('\n')
 }
 
-// The detail for a run that failed. `cancelled` never gets here: the runner
-// reports it as a cancel.
+// The runner reports `cancelled` as a cancel before reaching this
 function outcomeDetail(program: 'ffmpeg' | 'ffprobe', outcome: ProcessOutcome): string | null {
   switch (outcome.kind) {
     case 'exited':
@@ -408,7 +399,7 @@ function outcomeDetail(program: 'ffmpeg' | 'ffprobe', outcome: ProcessOutcome): 
     case 'timed-out':
       return `${program} didn't finish within ${PROBE_TIMEOUT_MS / 1000} seconds.`
     case 'output-too-large':
-      // Has no approved copy yet; only ffprobe writes to stdout
+      // Only ffprobe writes to stdout
       return `${program}'s output was too large.`
     case 'cancelled':
       return null
@@ -443,8 +434,7 @@ function distinctSources(clips: Clip[]): AbsolutePath[] {
   return [...new Set(clips.map((c) => c.sourceFile))]
 }
 
-// Guard → format check → cuts → join → rename, one process at a time. Never
-// rejects. Keeps the guarantees in the subtask 8 spec's Export lifecycle.
+// Guard → format check → cuts → join → rename, one process at a time
 export async function runExport(job: ExportJob, options: RunExportOptions): Promise<ExportResult> {
   const files = options.files ?? { tempDir: null, partialPath: null }
   const { signal } = options
@@ -481,7 +471,6 @@ async function runSteps(
   const { clips, outputPath } = job
   const sources = distinctSources(clips)
 
-  // The guard, before anything runs
   const clash = await findSourceAtOutput(outputPath, sources)
   if (clash !== null) {
     return exportError(
@@ -518,7 +507,7 @@ async function runSteps(
   files.partialPath = partialPath
   const ext = extname(outputPath)
 
-  // Each clip in order. One clip is cut straight to the partial file.
+  // One clip is cut straight to the partial file
   const single = clips.length === 1
   const cuts: string[] = []
   for (const [i, clip] of clips.entries()) {
@@ -584,7 +573,7 @@ let current: RunningExport | null = null
 // Set on quit: no export starts after it
 let closed = false
 
-// The `ffmpeg:export` handler. Never rejects.
+// The `ffmpeg:export` handler
 export async function startExport(sender: WebContents, args: unknown[]): Promise<ExportResult> {
   if (closed) return CANCELLED
   if (current !== null) return exportError('An export is already running.')
@@ -608,8 +597,6 @@ export async function startExport(sender: WebContents, args: unknown[]): Promise
   }
 }
 
-// Stops the running export, if any. The app has one window, so it doesn't
-// check which window asks.
 export function cancelExport(): void {
   current?.controller.abort()
 }
@@ -627,7 +614,7 @@ export function closeExports(): void {
   current?.controller.abort()
 }
 
-// Called on quit, after the process sweep. Main won't wait for the runner's
+// Called on quit, after the process sweep. Quit finishes before the runner's
 // own cleanup, so the running export's files are deleted here.
 export function removeExportFilesSync(): void {
   if (current === null) return

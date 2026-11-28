@@ -26,7 +26,7 @@ import { cancelWorkOnUnload, registerIpcHandlers, sendExportProgress } from '../
 type Listener = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
 // Every (channel, listener) pair passed to ipcMain.handle. Stored by a plain
-// function, not read from mock.calls, since Vitest clears calls before each test.
+// function because Vitest clears mock.calls before each test.
 const registered = vi.hoisted(() => [] as [string, Listener][])
 
 vi.mock('electron', () => ({

@@ -1127,7 +1127,7 @@ describe('startExport', () => {
     await flush()
     held.finish(exited(0))
     await flush()
-    // Not cancelled: the held cut finished and the export went on
+    // The held cut finished and the export went on
     expect(calls.length).toBeGreaterThan(3)
     await result
     expect(settled).toBe(true)

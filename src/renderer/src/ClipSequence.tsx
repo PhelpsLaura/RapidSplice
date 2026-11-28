@@ -20,16 +20,15 @@ function summary(clips: Clip[]): string {
   return `${count} · ${formatDuration(total)} total`
 }
 
-// The row below the player: header, one card per clip in export order, and
-// the placeholder card at the right end. Thumbnails come from the store here,
-// not through App, so a thumbnail arriving re-renders only this row, and of
-// its cards (memoised) only the one whose thumbnail changed.
+// Thumbnails come straight from the store, so a thumbnail arriving re-renders
+// only this row, and of its cards (memoised) only the one whose thumbnail
+// changed.
 function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
   const thumbnails = useStore((s) => s.thumbnails)
   const scrollRef = useRef<HTMLDivElement>(null)
   const previousLength = useRef(clips.length)
 
-  // Only an add grows the list, so moves and deletes never scroll. `nearest`
+  // Scrolls only when an add grows the list. `nearest`
   // on both axes scrolls the row just enough and leaves the page alone.
   useEffect(() => {
     if (clips.length > previousLength.current) {

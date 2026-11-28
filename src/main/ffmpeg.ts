@@ -13,7 +13,7 @@ export const CHECK_TIMEOUT_MS = 10_000
 // Homebrew on Intel (and manual installs), then MacPorts
 const MAC_INSTALL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
 
-// `path` with MAC_INSTALL_DIRS appended, skipping any already on it. An app
+// `path` with MAC_INSTALL_DIRS appended. An app
 // launched from Finder or the Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin),
 // which has none of them. Appended, so a folder the user put first still wins.
 export function withMacInstallDirs(path: string | undefined): string {
@@ -53,16 +53,15 @@ export function parseFfmpegVersion(stdout: string): string {
 
 // Seeking to a keyframe and decoding up to the time is usually well under a
 // second, but a long keyframe interval, a slow disk or a cold first run can
-// take longer. Counted from when ffmpeg starts, not from when it was queued.
+// take longer. Counted from when ffmpeg starts.
 export const THUMBNAIL_TIMEOUT_MS = 15_000
 
 // At most this many thumbnail extractions run at once; the rest wait in order
 export const THUMBNAIL_CONCURRENCY = 2
 
 // The frame at `time` as a 320px-wide JPEG, or null if anything went wrong
-// or `signal` aborted (which kills ffmpeg). Never throws or rejects.
-//   -nostdin: runProcess gives it no stdin anyway; this makes that explicit.
-//   -loglevel error: stderr isn't shown, but keeps the collected tail small.
+// or `signal` aborted (which kills ffmpeg).
+//   -loglevel error: keeps the collected stderr tail small.
 //   reset_sar=1: uses the display aspect ratio, so a non-square-pixel source
 //     isn't squashed (<img> ignores the JPEG's sample aspect ratio).
 //   toFixed(6): String() would write tiny times as `5e-7`, which -ss rejects.
@@ -107,9 +106,8 @@ export function parseClipId(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null
 }
 
-// The renderer's `getThumbnail` arguments, or null unless they are a clip id,
-// a file the user opened this session and a finite time >= 0. The allow list
-// keeps the renderer from reading frames of files the user never opened.
+// The allow list limits the renderer to frames of files the user opened this
+// session.
 export function parseThumbnailArgs(
   args: unknown[]
 ): { clipId: string; sourceFile: AbsolutePath; time: number } | null {
@@ -173,7 +171,7 @@ export async function requestThumbnail(
   }
 }
 
-// Stops the clip's request; it resolves null. Does nothing if there is none.
+// Stops the clip's request; it resolves null
 export function cancelThumbnail(windowId: number, clipId: string): void {
   thumbnailRequests.get(windowId)?.get(clipId)?.abort()
 }

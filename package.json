@@ -2,6 +2,13 @@
   "name": "rapidsplice",
   "version": "1.0.0",
   "description": "Simple, local GUI for splicing videos with ffmpeg",
+  "author": "Laura Phelps",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PhelpsLaura/RapidSplice.git"
+  },
+  "homepage": "https://github.com/PhelpsLaura/RapidSplice#readme",
   "main": "./out/main/index.js",
   "scripts": {
     "format": "prettier --write .",
@@ -15,8 +22,8 @@
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
-    "build:mac": "electron-vite build && electron-builder --mac",
-    "build:linux": "electron-vite build && electron-builder --linux",
+    "build:mac": "npm run build && electron-builder --mac",
+    "build:linux": "npm run build && electron-builder --linux",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

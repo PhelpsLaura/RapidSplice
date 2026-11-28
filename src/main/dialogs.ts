@@ -19,8 +19,7 @@ const OPEN_VIDEO_OPTIONS: OpenDialogOptions = {
 }
 
 // The native open dialog, as a sheet on `window` on macOS. Returns the chosen
-// path, now allowed over `media://`, or null when cancelled or invalid. Never
-// throws.
+// path, now allowed over `media://`, or null when cancelled or invalid.
 export async function showOpenVideoDialog(
   window: BrowserWindow | null
 ): Promise<AbsolutePath | null> {
@@ -42,9 +41,9 @@ export async function showOpenVideoDialog(
 }
 
 // The save dialog's options. For a file the user opened, it starts in that
-// file's folder, named `<name>-edited.<ext>`, filtered to its extension. For
-// anything else (not a string, not absolute, never opened) it has no default,
-// so the renderer can't learn about or point the dialog at other folders.
+// file's folder, named `<name>-edited.<ext>`, filtered to its extension. Any
+// other argument gets the bare options, so the renderer can only point the
+// dialog at the folder of a file the user opened.
 export function saveVideoDialogOptions(sourceArg: unknown): SaveDialogOptions {
   const options: SaveDialogOptions = {
     title: 'Export video',
@@ -66,7 +65,6 @@ export function saveVideoDialogOptions(sourceArg: unknown): SaveDialogOptions {
 
 // The native save dialog, as a sheet on `window` on macOS. Returns the chosen
 // path, now allowed as an export output, or null when cancelled or invalid.
-// Never throws.
 export async function showSaveVideoDialog(
   window: BrowserWindow | null,
   sourceArg: unknown

@@ -69,7 +69,7 @@ const handlers: Handlers = {
 
   cancelExport: () => cancelExport(),
 
-  // Only a file this session exported, so the renderer can't reveal others
+  // Reveals only a file this session exported
   showInFolder: (args) => {
     if (args.length !== 1 || typeof args[0] !== 'string') return
     const path = toAbsolutePath(args[0])

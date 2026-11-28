@@ -27,7 +27,6 @@ export type ExportState =
   | { status: 'success'; clips: [Clip, ...Clip[]]; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
   | { status: 'error'; reason: string; detail: string | null; tempDir: AbsolutePath | null } // until Dismiss or the next export
 
-// The editor's state: every field of the parent spec's Data Model
 export interface EditorState {
   ffmpeg: FfmpegCheckResult | null // null until the first check finishes
   // null until the first file is opened
@@ -44,44 +43,36 @@ export interface EditorState {
 }
 
 interface Actions {
-  // Resolves once the check has finished; never rejects
+  // Resolves once the check has finished
   runFfmpegCheck: () => Promise<void>
   // Replaces the file in the player and resets In/Out. Clips keep their own
-  // sourceFile. The current playback time stays out of the store.
+  // sourceFile.
   loadFile: (sourceFile: AbsolutePath, duration: number) => void
-  // Store the time as given: In >= Out, or Out less than 10 ms after In, is a
-  // legitimate state, shown as invalid, so neither clamps, reorders or
-  // compares. No-ops with no file.
+  // Stores the time as given: In >= Out, or Out less than 10 ms after In, is a
+  // legitimate state, shown as invalid
   setInPoint: (time: number) => void
   setOutPoint: (time: number) => void
   // Exchanges In and Out when that gives a valid range (In at least 10 ms
-  // after Out); otherwise does nothing. The only reordering there is, and only
-  // ever at the user's request.
+  // after Out)
   swapMarks: () => void
   // addClip, moveClip and removeClip each dismiss a success state when they
   // change the clips, since it no longer describes the list on screen.
-  // Appends the pending clip. In/Out are kept, so the user can see what was
-  // just added and mark a nearby clip from there. Does nothing with no file or
-  // when the range isn't valid, so no caller can add an invalid clip.
-  // Adds a `loading` thumbnail with the clip and requests the frame at its
-  // start time without waiting for it.
+  // Appends the pending clip when its range is valid. In/Out are kept, so the
+  // user can see what was just added and mark a nearby clip from there. Adds a
+  // `loading` thumbnail with the clip and requests the frame at its start time
+  // in the background.
   addClip: () => void
-  // Swaps the clip with its left (-1) or right (1) neighbour. Does nothing for
-  // an unknown id or a move off either end.
+  // Swaps the clip with its left (-1) or right (1) neighbour
   moveClip: (id: ClipId, direction: -1 | 1) => void
   // Removes the clip and its thumbnail. A loading thumbnail's request is
-  // cancelled; a ready one's Blob URL is revoked. Does nothing for an unknown id.
+  // cancelled; a ready one's Blob URL is revoked.
   removeClip: (id: ClipId) => void
-  // Opens the save dialog, then runs the export of a snapshot of the clips.
-  // Does nothing while an export is running or cancelling, while the dialog is
-  // open, or with no clips. A cancelled dialog leaves the state as it was.
-  // Resolves when the export has finished; never rejects.
+  // Opens the save dialog, then exports a snapshot of the clips. Resolves when
+  // the export has finished.
   startExport: () => Promise<void>
-  // Running → cancelling, and asks main to stop. Does nothing in other states.
+  // Running → cancelling, and asks main to stop
   cancelExport: () => void
-  // Success or error → idle; does nothing in other states
   dismissExport: () => void
-  // Reveals the exported file; only in the success state
   showExportInFolder: () => void
 }
 
@@ -93,9 +84,9 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   let lastStarted = 0
   let lastStored = 0
 
-  // Sets a clip's thumbnail only while the clip still has an entry: a clip
-  // deleted while its thumbnail was loading must not get one back. The Blob
-  // URL is made only then, so there's never one that nothing will revoke.
+  // Sets a clip's thumbnail only while the clip still has an entry, so a clip
+  // deleted while its thumbnail was loading stays without one. The Blob URL is
+  // made only then, so removeClip can revoke every one.
   const settleThumbnail = (id: ClipId, bytes: JpegBytes | null): void => {
     const { thumbnails } = get()
     if (!(id in thumbnails)) return
@@ -107,13 +98,13 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   }
 
   // The `try` also catches a synchronous throw (e.g. getThumbnail missing from
-  // window.api), so nothing escapes addClip or leaves the entry `loading`
+  // window.api), so every failure settles the entry as `failed`
   const requestThumbnail = async (clip: Clip): Promise<void> => {
     try {
       const bytes = await window.api.getThumbnail(clip.id, clip.sourceFile, clip.startTime)
       settleThumbnail(clip.id, bytes)
     } catch (e) {
-      // The handler never throws, but IPC itself can fail
+      // Only an IPC failure lands here
       console.error('thumbnail request failed', e)
       settleThumbnail(clip.id, null)
     }
@@ -147,7 +138,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     }
   }
 
-  // True while the save dialog is open, so a second click can't open another
+  // True while the save dialog is open, so a second click is ignored
   let saveDialogOpen = false
 
   // The state an export's result leads to. Applied from running or
@@ -177,7 +168,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   }
 
   const lostContact = (e: unknown): void => {
-    // The handlers never throw, but IPC itself can fail
+    // Only an IPC failure lands here
     console.error('export failed', e)
     set({
       export: {
@@ -206,8 +197,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
           set({ ffmpeg: result })
         }
       } catch (e) {
-        // The handler never throws, but IPC itself can fail. Keep the last
-        // result and leave a trace in DevTools.
+        // Only an IPC failure lands here; the last result is kept
         console.error('ffmpeg check failed', e)
       }
     },
@@ -299,7 +289,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       set({ export: { status: 'running', clips: snapshot, progress: null } })
       let unsubscribe: (() => void) | null = null
       try {
-        // Only while running, so a late event can't undo Cancel
+        // Applied only while running, so a late event after Cancel is dropped
         unsubscribe = window.api.onExportProgress((progress) => {
           const state = get().export
           if (state.status === 'running') set({ export: { ...state, progress } })

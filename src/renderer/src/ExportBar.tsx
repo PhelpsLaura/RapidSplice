@@ -8,7 +8,7 @@ interface Props {
   platform: NodeJS.Platform
 }
 
-// The mockup puts two spaces between the bold heading and the text after it
+// Widens the gap between the bold heading and the text after it
 const GAP = ' '
 
 function clipCount(clips: Clip[]): string {
@@ -142,7 +142,6 @@ function ExportBar({ clips, platform }: Props): React.JSX.Element {
           <button className="btn" onClick={showExportInFolder}>
             {showInLabel(platform)}
           </button>
-          {/* No Export button: a second export of the same clips is a Dismiss away */}
           <button className="btn" onClick={dismissExport}>
             Dismiss
           </button>

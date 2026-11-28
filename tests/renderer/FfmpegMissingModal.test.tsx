@@ -19,8 +19,8 @@ afterEach(() => {
   }
 })
 
-// A row is split across elements; read its text with the mockup's
-// non-breaking space normalized
+// A row is split across elements; read its text with the non-breaking space
+// normalized
 function rowText(name: string): string {
   return (screen.getByTestId(`status-check-${name}`).textContent ?? '').replace(/\u00a0/g, ' ')
 }
@@ -135,7 +135,7 @@ describe('FfmpegMissingModal', () => {
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
   })
 
-  // Neither has a handler today; this guards against one being added
+  // Guards against a close handler being added
   it('stays open on Escape and backdrop click, with only one button', () => {
     renderModal()
     const dialog = screen.getByRole('dialog')

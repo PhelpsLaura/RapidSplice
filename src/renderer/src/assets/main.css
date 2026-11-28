@@ -17,7 +17,7 @@
   --placeholder-blue: #6e79ad;
   --video-black: #111111;
 
-  /* Roles (names from the mockup) */
+  /* Roles */
   --bg: var(--alabaster-grey);
   --surface: #f7f7f7;
   --border: #cfcfd6;
@@ -43,7 +43,7 @@
   --detail-bg: #fff;
   --detail-border: rgba(123, 8, 40, 0.25);
 
-  /* Modal colors the mockup writes inline */
+  /* Modal */
   --backdrop: rgba(21, 25, 43, 0.6);
   --modal-shadow: rgba(21, 25, 43, 0.4);
   --install-border: rgba(72, 86, 150, 0.35);
@@ -188,8 +188,6 @@ body {
   flex-direction: column;
   gap: 12px;
 }
-/* Fills the section rather than the mockup's fixed 400px, which a 900×670
-   window would overflow */
 .player-video {
   flex: 1;
   min-height: 0;
@@ -357,8 +355,7 @@ body {
 }
 
 /* Mark buttons (In / Out). The valid style is the base; .invalid is Out less
-   than 10 ms after In.
-   Disabled (no file) never has .invalid. */
+   than 10 ms after In. */
 .mark-btn {
   display: flex;
   flex-direction: column;
@@ -422,10 +419,7 @@ body {
   color: var(--text-muted);
 }
 
-/* Swap button between In and Out, only shown when swapping would give a
-   valid range (In at least 10 ms after Out). The slot keeps
-   its space while it's empty. Styled like the clip cards' reorder buttons:
-   dusk blue, never amaranth, which is kept off buttons. */
+/* Swap button between In and Out. The slot keeps its space while it's empty. */
 .swap-slot {
   flex-shrink: 0;
   width: 28px;
@@ -472,8 +466,8 @@ body {
   position: relative;
   display: inline-block;
 }
-/* Keeps .btn:disabled's not-allowed cursor off it: disabled buttons don't
-   change. The wrapper still gets the hover. */
+/* Passes the hover through to the wrapper and drops .btn:disabled's
+   not-allowed cursor */
 .tooltip-wrap .btn:disabled {
   pointer-events: none;
 }
@@ -503,8 +497,8 @@ body {
 }
 
 /* ── Clip sequence ── */
-/* Dusk blue dark is the ambient gradient's base color; the gradient itself
-   comes in subtask 10. Doesn't grow, so the player keeps the remaining height. */
+/* Dusk blue dark is the ambient gradient's base color. Fixed height, so the
+   player takes the remaining height. */
 .sequence-section {
   flex: none;
   background: var(--dusk-blue-dark);
@@ -515,7 +509,7 @@ body {
   padding: 12px 16px;
 }
 /* Ambient gradient: a layer 3× the row's width slides back and forth.
-   Animating transform (not background-position) keeps it on the GPU, so no per-frame repaint. */
+   Animating transform keeps it on the GPU, avoiding per-frame repaints. */
 .sequence-section::before {
   content: '';
   position: absolute;
@@ -670,7 +664,7 @@ body {
   color: var(--danger);
 }
 
-/* Not interactive: a prompt only. Transparent, so the row shows through. */
+/* A prompt only. Transparent, so the row shows through. */
 .clip-card-add {
   flex-shrink: 0;
   width: 120px;
@@ -695,13 +689,12 @@ body {
 }
 
 /* ── Export bar ── */
-/* Doesn't grow, so the player gives up the height it needs.
+/* Fixed height, so the player gives up the height it needs.
    Idle, running, cancelling and success share one height, success's: a 2px
    top edge (transparent in idle), 8px padding above and below, and two 16px
-   lines with a 4px gap. 54px in all. The error state keeps the mockup's
-   spacing and grows when it has a detail box or a temp folder line. So the
-   player doesn't change size as an export goes from idle to running to
-   success. */
+   lines with a 4px gap. 54px in all. This keeps the player's size steady as an
+   export goes from idle to running to success. The error state has its own
+   spacing and grows when it has a detail box or a temp folder line. */
 .export-bar {
   flex: none;
   min-height: calc(2px + 8px + 16px + 4px + 16px + 8px);
@@ -779,8 +772,7 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Running and cancelling: a dusk blue top edge marks the bar as active (no
-   tint, unlike success) */
+/* Running and cancelling: a dusk blue top edge marks the bar as active */
 .export-bar--running {
   border-top-color: var(--dusk-blue);
 }
@@ -789,8 +781,6 @@ body {
 }
 
 /* Success. The palette has no green, so success uses dusk blue. */
-/* The icon and buttons are centred on the two lines, not on the first as in
-   the mockup */
 .export-bar--success {
   background: var(--dusk-blue-tint);
   border-top-color: var(--dusk-blue);
@@ -807,8 +797,7 @@ body {
 }
 
 /* Error */
-/* Top-aligned, since it grows with the detail box. Keeps the mockup's 10px
-   padding, and is never shorter than 60px. */
+/* Top-aligned, since it grows with the detail box. At least 60px tall. */
 .export-bar--error {
   min-height: calc(2px + 10px + 16px + 6px + 16px + 10px);
   padding: 10px 16px;
@@ -824,7 +813,7 @@ body {
   color: var(--danger);
 }
 /* ffmpeg's lines keep their layout and the mismatch columns stay aligned, so
-   no wrapping: the box scrolls both ways */
+   the box scrolls both ways instead of wrapping */
 .export-error-detail {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -840,7 +829,7 @@ body {
 }
 
 /* ── Modal ── */
-/* Fixed, not absolute as in the mockup, so it covers the window whatever the layout */
+/* Fixed, so it covers the window whatever the layout */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -852,7 +841,7 @@ body {
 }
 .modal {
   width: 420px;
-  /* In a small window, scroll inside the modal rather than clip Check again */
+  /* In a small window the modal scrolls, so Check again stays reachable */
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   overflow-y: auto;

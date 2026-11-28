@@ -17,10 +17,8 @@ interface Props {
   onAddClip: () => void
 }
 
-// The video, scrubber with the In/Out region box, play/pause button, current
-// timestamp and mark controls. App keys it on the open count, so every open
-// starts with a fresh <video> and fresh state.
-// The current time and playing state live here, not in the store: the time
+// App keys it on the open count, so every open starts with a fresh <video> and
+// fresh state. The current time and playing state live here because the time
 // changes every frame, and the <video> is the source of truth for both.
 function Player({
   sourceFile,
@@ -34,7 +32,7 @@ function Player({
 }: Props): React.JSX.Element {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [currentTime, setCurrentTime] = useState(0)
-  // From the element's own events, not from what was last requested
+  // Set from the element's own events
   const [playing, setPlaying] = useState(false)
   // Removes the window listeners of a scrub in progress
   const endScrub = useRef<(() => void) | null>(null)
@@ -61,10 +59,9 @@ function Player({
     else video.pause()
   }
 
-  // Read from the element, not the `currentTime` state, which can be up to a
-  // frame behind. Not rounded: only the display rounds, to the hundredth.
-  // Neither changes playback.
-  // Stable between frames, so the memoised MarkControls doesn't re-render
+  // Read from the element because the `currentTime` state can be up to a frame
+  // behind. Stored unrounded; only the display rounds.
+  // Stable between frames, so the memoised MarkControls skips re-rendering
   const markIn = useCallback((): void => {
     if (videoRef.current && !noFile) onSetIn(videoRef.current.currentTime)
   }, [noFile, onSetIn])
@@ -190,8 +187,8 @@ interface RegionBoxProps {
 }
 
 // The box spans --region-start to --region-end, min(In, Out) to max(In, Out).
-// Each label sits at its own point and is never swapped, so when In > Out the
-// In label is on the right. Memoised, like MarkControls: Player re-renders
+// Each label sits at its own point, so when In > Out the In label is on the
+// right. Memoised, like MarkControls: Player re-renders
 // every frame during playback, but the marks don't change.
 const RegionBox = memo(function RegionBox({
   marks: { inPoint, outPoint }

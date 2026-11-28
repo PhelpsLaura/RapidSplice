@@ -20,12 +20,11 @@ export interface ConcurrencyLimit {
   // Runs `task` once fewer than `max` tasks are running; tasks start in the
   // order `run` was called. Settles with the task's own result or rejection.
   // If `signal` aborts while the task is queued, the task is taken out of the
-  // queue without starting and the call rejects with TaskAbortedError. Once
-  // the task has started, the queue ignores the signal: stopping it is up to
-  // the task (e.g. by passing the same signal on).
+  // queue and the call rejects with TaskAbortedError. Once the task has
+  // started, stopping it is up to the task (e.g. by passing the same signal on).
   run: <T>(task: () => Promise<T>, options?: { signal?: AbortSignal }) => Promise<T>
-  // Rejects every queued task with QueueClosedError without starting it, and
-  // every later `run` the same way at once. Running tasks are left alone.
+  // Rejects every queued task, and every later `run`, with QueueClosedError.
+  // Running tasks continue.
   close: () => void
 }
 
@@ -35,8 +34,7 @@ interface Queued {
 }
 
 // At most `max` tasks run at once. A task is only called when its slot is
-// free, so anything it starts (a process, a timeout) starts then, not when
-// it's queued.
+// free, so anything it starts (a process, a timeout) starts then.
 export function limitConcurrency(max: number): ConcurrencyLimit {
   const queue: Queued[] = []
   let running = 0

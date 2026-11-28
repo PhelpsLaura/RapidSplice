@@ -4,8 +4,6 @@ interface Props {
   onOpen: () => void
 }
 
-// Open, and the name of the file in the player. Not a file list: it shows one
-// file at a time.
 function Toolbar({ fileName, error, onOpen }: Props): React.JSX.Element {
   return (
     <header className="toolbar">

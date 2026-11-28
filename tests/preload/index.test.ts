@@ -9,7 +9,7 @@ import type {
 import { IPC } from '../../src/shared/ipc'
 
 // Holds the object the preload passes to contextBridge. Stored by a plain
-// function, not read from mock.calls, since Vitest clears calls before each test.
+// function because Vitest clears mock.calls before each test.
 const exposed = vi.hoisted(() => ({ api: null as ElectronAPI | null }))
 
 const ipcRenderer = vi.hoisted(() => ({

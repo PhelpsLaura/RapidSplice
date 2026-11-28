@@ -28,20 +28,19 @@ function App(): React.JSX.Element {
     void useStore.getState().runFfmpegCheck()
   }, [])
 
-  // No modal while the first check runs (ffmpeg is null). The ffmpeg modal
-  // takes precedence over the open modal.
+  // Modals wait for the first check (ffmpeg is null until then). The ffmpeg
+  // modal takes precedence over the open modal.
   const ffmpegMissing = ffmpeg !== null && (!ffmpeg.ffmpeg.found || !ffmpeg.ffprobe)
   const ffmpegReady = ffmpeg !== null && !ffmpegMissing
   const showOpenModal = ffmpegReady && player === null
-  // The editor is usable and no startup modal is open
   const shortcutsEnabled = ffmpegReady && player !== null
 
   return (
     <div className="app">
-      {/* Inert behind a modal, so Tab can't reach the toolbar, the player,
-          the clip row or the export bar. Otherwise the toolbar's Open could load a file behind
-          the ffmpeg modal, and the player's own controls would then answer
-          the keyboard even with shortcuts off. */}
+      {/* Inert behind a modal, so keyboard focus stays in the modal. This
+          keeps the toolbar's Open from loading a file behind the ffmpeg modal,
+          where the player's own controls would answer the keyboard even with
+          shortcuts off. */}
       <div className="app-content" inert={ffmpegMissing || showOpenModal}>
         <Toolbar
           fileName={player ? fileName(player.sourceFile) : null}

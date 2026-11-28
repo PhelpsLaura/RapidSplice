@@ -1,7 +1,6 @@
-// Seconds as `HH:MM:SS.cc` (hundredths). Display only: the stored times
-// aren't rounded. Rounds to the hundredth before splitting, so 59.996 reads
-// 00:01:00.00. Hours aren't capped at two digits. Negative, NaN and infinite
-// input read 00:00:00.00.
+// Seconds as `HH:MM:SS.cc` (hundredths). Rounds to the hundredth before
+// splitting, so 59.996 reads 00:01:00.00. Hours can exceed two digits.
+// Negative, NaN and infinite input read 00:00:00.00.
 export function formatTimestamp(seconds: number): string {
   const totalCs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) : 0
   const cs = totalCs % 100
@@ -10,7 +9,7 @@ export function formatTimestamp(seconds: number): string {
 }
 
 // Seconds as `HH:MM:SS`, for the clip cards. Rounds to the nearest second
-// before splitting, so 59.6 reads 00:01:00. Hours aren't capped at two digits.
+// before splitting, so 59.6 reads 00:01:00. Hours can exceed two digits.
 // Negative, NaN and infinite input read 00:00:00.
 export function formatClockTime(seconds: number): string {
   const total = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
@@ -19,7 +18,7 @@ export function formatClockTime(seconds: number): string {
 }
 
 // A whole, non-negative number of seconds as hours, minutes (0–59) and
-// seconds (0–59). Hours aren't capped.
+// seconds (0–59)
 function splitSeconds(total: number): { h: number; m: number; s: number } {
   return { h: Math.floor(total / 3600), m: Math.floor(total / 60) % 60, s: total % 60 }
 }

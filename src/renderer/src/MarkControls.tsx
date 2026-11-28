@@ -13,9 +13,8 @@ interface Props {
 const INVALID_RANGE = 'Out point must be at least 0.01s after In point'
 const SWAP = 'Swap In and Out'
 
-// The right-hand part of the playback controls row: In, swap, Out, the
-// pending clip's duration and Add Clip. Disabled (no file) takes precedence over
-// invalid (Out less than 10 ms after In), so with no file nothing is drawn in the invalid style.
+// Disabled (no file) takes precedence over invalid (Out less than 10 ms after
+// In), so with no file nothing is drawn in the invalid style.
 // Memoised: Player re-renders every frame during playback, but these props
 // only change when the marks do.
 const MarkControls = memo(function MarkControls({
@@ -43,7 +42,7 @@ const MarkControls = memo(function MarkControls({
         className={invalidClass}
         onClick={onMarkIn}
       />
-      {/* Always there, so the row doesn't shift when the button comes and goes */}
+      {/* Always rendered, so the row keeps its layout when the button comes and goes */}
       <div className="swap-slot">
         {showSwap && (
           <button className="btn swap-btn" aria-label={SWAP} title={SWAP} onClick={onSwap}>

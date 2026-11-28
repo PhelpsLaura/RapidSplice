@@ -1,7 +1,7 @@
 import type { AbsolutePath } from '../shared/types'
 
 // Output paths the user has chosen in the save dialog. `ffmpeg:export` writes
-// only to these, so the renderer can't write anywhere the user didn't choose.
+// only to these.
 // Compared as exact strings, as in `openedFiles.ts`.
 const chosenOutputs = new Set<AbsolutePath>()
 

@@ -25,8 +25,8 @@ const IS_WINDOWS = process.platform === 'win32'
 // Called by full path so a `taskkill` earlier on PATH can't stand in for it
 const TASKKILL = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe')
 
-// How a process ended. `done` resolves with one of these and never rejects:
-// a missing binary or a non-zero exit is an expected result, not an exception.
+// How a process ended. `done` resolves with one of these, including for a
+// missing binary or a non-zero exit.
 // The stop outcomes kill the tree if the process is still running.
 export type ProcessOutcome =
   | {
@@ -43,7 +43,6 @@ export type ProcessOutcome =
   | { kind: 'cancelled' } // kill() was called or options.signal aborted
   | { kind: 'kill-failed' } // killed, but still hadn't exited KILL_DEADLINE_MS later
 
-// The outcomes a stop settles with
 type StopOutcome = Extract<
   ProcessOutcome,
   { kind: 'output-too-large' | 'output-error' | 'timed-out' | 'cancelled' }
@@ -63,7 +62,7 @@ export interface RunningProcess {
 
 // Where a started process is in its life. Each phase has at most one timer:
 // the timeout while running, the kill deadline while stopping and the close
-// grace while draining. The transition table is in the subtask 3 spec.
+// grace while draining.
 type Phase =
   | { kind: 'running' }
   | { kind: 'stopping'; outcome: StopOutcome } // killed; waiting for `exit`
@@ -79,9 +78,9 @@ type SyncKill = () => void
 const running = new Set<SyncKill>()
 
 // Kills every running process and everything it started, as far as it can.
-// Called on quit: a child outlives its parent on macOS and Linux, so without
-// this an export would keep running after the app has gone. A process leaves
-// the registry when it exits, so a later call retries a kill that didn't work.
+// Called on quit, since a child outlives its parent on macOS and Linux. A
+// process leaves the registry when it exits, so a later call retries a kill
+// that didn't work.
 export function killAllProcesses(): void {
   for (const killNow of running) killNow()
 }
@@ -141,8 +140,8 @@ function taskkillSync(pid: number): void {
   })
 }
 
-// Runs `command` with `args` passed straight to the process, never through a
-// shell, so arguments with spaces or quotes need no escaping. Never throws.
+// `args` go straight to the process (shell: false), so arguments with spaces
+// or quotes need no escaping.
 export function runProcess(
   command: string,
   args: readonly string[],
@@ -154,7 +153,7 @@ export function runProcess(
       shell: false,
       windowsHide: true,
       // Its own process group, so it can be killed with everything it starts.
-      // On Windows this would open a console instead; taskkill /T is used there.
+      // On Windows detached opens a console, so taskkill /T is used there.
       detached: !IS_WINDOWS,
       stdio: ['ignore', 'pipe', 'pipe']
     })

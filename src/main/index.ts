@@ -8,9 +8,9 @@ import { killAllProcesses } from './runProcess'
 import { closeThumbnailQueue, withMacInstallDirs } from './ffmpeg'
 import { handleMediaProtocol, registerMediaScheme } from './media'
 
-// A packaged app launched from Finder or the Dock doesn't get the shell's PATH,
-// so a Homebrew ffmpeg wouldn't be found. Every spawn reads process.env.PATH.
-// Not in dev: `npm run dev` runs from a terminal, and the manual check of the
+// A packaged app launched from Finder or the Dock gets launchd's minimal PATH,
+// which leaves out Homebrew's ffmpeg. Every spawn reads process.env.PATH.
+// Packaged only: `npm run dev` runs from a terminal, and the manual check of the
 // "ffmpeg not found" modal starts the app with a PATH that leaves ffmpeg out.
 if (process.platform === 'darwin' && app.isPackaged) {
   process.env['PATH'] = withMacInstallDirs(process.env['PATH'])
@@ -25,7 +25,6 @@ function isWebUrl(url: string): boolean {
 }
 
 function createWindow(): void {
-  // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 760,
@@ -68,8 +67,6 @@ function createWindow(): void {
 
   cancelWorkOnUnload(mainWindow.webContents)
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -77,11 +74,7 @@ function createWindow(): void {
   }
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
-  // Set app user model id for windows
   electronApp.setAppUserModelId('com.rapidsplice.app')
 
   // Default open or close DevTools by F12 in development
@@ -140,6 +133,3 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     app.quit()
   })
 }
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

@@ -20,7 +20,7 @@ const api: ElectronAPI = {
   exportVideo: (job) => invoke('exportVideo', job),
   cancelExport: () => invoke('cancelExport'),
   onExportProgress: (cb) => {
-    // Wrap the callback so the IpcRendererEvent never reaches the renderer
+    // Wrapped so the renderer receives only the progress, not the IpcRendererEvent
     const listener = (_event: IpcRendererEvent, progress: ExportProgress): void => cb(progress)
     ipcRenderer.on(IPC.exportProgress, listener)
     return () => {

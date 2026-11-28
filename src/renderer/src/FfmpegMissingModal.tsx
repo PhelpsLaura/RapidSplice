@@ -8,9 +8,8 @@ interface Props {
   onCheckAgain: () => Promise<void>
 }
 
-// Blocks the app until ffmpeg and ffprobe are both found. It can't be
-// dismissed: no close button, and Escape and backdrop clicks do nothing.
-// A plain element rather than <dialog>, which Escape would close.
+// Blocks the app until ffmpeg and ffprobe are both found. A plain element
+// because <dialog> closes on Escape.
 function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JSX.Element {
   const [checking, setChecking] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -80,7 +79,6 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
   )
 }
 
-// One required binary and whether the check found it
 function StatusCheckRow({ name, found }: { name: string; found: boolean }): React.JSX.Element {
   return (
     <div className="status-check-row" data-testid={`status-check-${name}`}>

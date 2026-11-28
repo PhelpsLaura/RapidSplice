@@ -42,7 +42,7 @@ const notOnPath: ProcessOutcome = {
   error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })
 }
 
-// A process that has already finished; checkFfmpeg never kills it
+// A process that has already finished
 function running(outcome: ProcessOutcome): RunningProcess {
   return { done: Promise.resolve(outcome), kill: () => {} }
 }
@@ -308,8 +308,8 @@ describe('queueThumbnail', () => {
     expect(runProcess).not.toHaveBeenCalled()
   })
 
-  // extractThumbnail never throws, so only a broken contract reaches this;
-  // the error mustn't be turned into a silent null
+  // Only a broken extractThumbnail contract reaches this; the error
+  // propagates rather than becoming a silent null
   it('rejects with any other error from the extraction', async () => {
     const error = new Error('unexpected')
     vi.mocked(runProcess).mockImplementation(() => {

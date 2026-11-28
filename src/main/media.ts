@@ -30,7 +30,7 @@ export function parseRange(header: string | null, size: number): ByteRange {
   }
 
   const start = toInteger(first)
-  const end = last === '' ? Infinity : toInteger(last) // `a-` runs to the end
+  const end = last === '' ? Infinity : toInteger(last)
   if (start === null || end === null || start > end) return { kind: 'whole' }
   if (start >= size) return { kind: 'unsatisfiable' }
   return { kind: 'partial', start, end: Math.min(end, size - 1) }
@@ -56,8 +56,8 @@ function contentType(path: string): string {
 }
 
 // Serves `media://local/<encodeURIComponent(path)>` for files the user opened.
-// Never throws: a throw inside a protocol handler reaches the renderer as an
-// opaque network error.
+// Errors become a 500, since a throw inside a protocol handler reaches the
+// renderer as an opaque network error.
 export async function handleMediaRequest(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url)
@@ -71,7 +71,7 @@ export async function handleMediaRequest(request: Request): Promise<Response> {
       return status(404) // a malformed % escape
     }
 
-    // Checked on the normalized path, so `..` segments can't leave the allow list
+    // Checked on the normalized path, so `..` segments are resolved first
     const path = toAbsolutePath(decoded)
     if (path === null || !isAllowed(path)) return status(403)
 
@@ -112,7 +112,7 @@ function status(code: number, headers: Record<string, string> = {}): Response {
 }
 
 // When <video> seeks, Chromium abandons the old request. Cancelling the web
-// stream destroys the file stream, so no file handle is left open.
+// stream destroys the file stream, which closes its file handle.
 function withBody(
   path: string,
   code: number,

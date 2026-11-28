@@ -6,7 +6,7 @@ import { useStore } from './store'
 import { loadDuration } from './video'
 
 interface OpenFile {
-  // Shows the open dialog and loads the chosen file if it plays. Never rejects.
+  // Shows the open dialog and loads the chosen file if it plays
   open: () => Promise<void>
   // The unplayable-file message, until the next successful open
   error: string | null
@@ -28,11 +28,11 @@ export function useOpenFile(): OpenFile {
     try {
       path = await window.api.openFile()
     } catch (e) {
-      // The handler never throws, but IPC itself can fail
+      // Only an IPC failure lands here
       console.error('open dialog failed', e)
       return
     }
-    if (path === null) return // cancelled: nothing changes
+    if (path === null) return // cancelled
 
     const chosen = ++lastChosen.current
     const duration = await loadDuration(toMediaUrl(path))

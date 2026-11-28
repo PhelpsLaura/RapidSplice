@@ -8,8 +8,8 @@ export type ClipId = string & { readonly __brand: 'ClipId' }
 // `unknown` and validates it before it becomes an AbsolutePath.
 export type AbsolutePath = string & { readonly __brand: 'AbsolutePath' }
 
-// A clip thumbnail's JPEG file, as raw bytes. Sent over IPC as bytes, not as a
-// base64 string, and shown in the renderer through a Blob URL.
+// A clip thumbnail's JPEG file, as raw bytes. Shown in the renderer through a
+// Blob URL.
 export type JpegBytes = Uint8Array<ArrayBuffer>
 
 // A single trimmed segment from a source file
@@ -26,10 +26,9 @@ export interface FfmpegCheckResult {
   ffprobe: boolean
 }
 
-// Passed to main process to kick off export
 export interface ExportJob {
-  clips: [Clip, ...Clip[]] // never empty; snapshot at time of export; order = export order
-  outputPath: AbsolutePath // chosen by user
+  clips: [Clip, ...Clip[]] // snapshot at time of export; order = export order
+  outputPath: AbsolutePath // chosen in the save dialog
 }
 
 // Pushed from main while an export runs. Only in-progress phases —
@@ -39,7 +38,6 @@ export type ExportProgress =
   | { phase: 'trimming'; clipIndex: number } // 0-based index into job.clips
   | { phase: 'concatenating' }
 
-// Returned from main when the export call resolves
 export type ExportResult =
   | { status: 'success'; outputPath: AbsolutePath }
   | { status: 'cancelled' }
@@ -62,12 +60,12 @@ export interface ElectronAPI {
     time: number
   ) => Promise<JpegBytes | null>
   // Stops the clip's thumbnail request, queued or running; its getThumbnail
-  // resolves null. Does nothing if there is none.
+  // resolves null
   cancelThumbnail: (clipId: ClipId) => Promise<void>
   exportVideo: (job: ExportJob) => Promise<ExportResult>
   cancelExport: () => Promise<void>
   onExportProgress: (cb: (progress: ExportProgress) => void) => () => void // returns unsub fn
-  // Only for a file exported this session; does nothing for any other path
+  // Only for a file exported this session
   showInFolder: (path: AbsolutePath) => Promise<void>
   platform: NodeJS.Platform // 'darwin' | 'win32' | 'linux' … — used only for labels like "Show in Finder"
 }

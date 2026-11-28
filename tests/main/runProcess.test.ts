@@ -259,8 +259,8 @@ describe('stopping a process', () => {
     await waitFor(() => !isAlive(pid))
   })
 
-  // Accepted limit: nothing is killed once the child has exited, since its
-  // pid or group may belong to an unrelated process by then
+  // Once the child has exited, its pid or group may belong to an unrelated
+  // process, so the grandchild is left running
   it('settles within the close grace when the child exits but a grandchild holds the pipes, leaving the grandchild', async () => {
     const running = node(withGrandchild('gc.unref()'), [pidFile])
     const pid = await grandchildPid()

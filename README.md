@@ -2,7 +2,7 @@
 
 Rapid Splice is a simple UI wrapper for cutting and concatenating videos with ffmpeg. I created this to simplify the tedious process of editing long stream compilations - no more waiting hours for videos to export, no more carefully typing timestamps into the terminal by hand.
 
-This is a personal project. I have only tested on MacOS thus far, but it should in theory be compatible with Windows and Linux. If you use this and have any feedback, please let me know!
+This is a personal project. I have only tested on macOS thus far, but it should in theory be compatible with Windows and Linux. If you use this and have any feedback, please let me know!
 
 # Project Setup
 
@@ -10,16 +10,7 @@ This is a personal project. I have only tested on MacOS thus far, but it should 
 
 Rapid Splice requires ffmpeg (which includes ffprobe) to be installed.
 
-```bash
-# For macOS (with Homebrew)
-$ brew install ffmpeg
-
-# For Windows
-$ winget install --id Gyan.FFmpeg -e
-
-# For Linux
-$ sudo apt install ffmpeg
-```
+https://ffmpeg.org/download.html
 
 ### Install
 
@@ -46,8 +37,6 @@ $ npm run build:mac
 $ npm run build:linux
 ```
 
-
-
 # Basic Instructions
 
 **To Trim:**
@@ -66,12 +55,12 @@ $ npm run build:linux
 4. To reorder a clip, click the left and right arrows on the clip's card. To delete a clip, click the X.
 5. Click `Export`
 
-That's it, it's really that simple. For now at least - I plan to add more robust features in the coming months. But this isn't meant to replace a traditional video editor. This is a focused tool for stitching long videos togther without waiting for them to re-encode.
+That's it, it's really that simple. For now at least - I plan to add more robust features in the coming months. But this isn't meant to replace a traditional video editor. This is a focused tool for stitching long videos together without waiting for them to re-encode.
 
 **A couple notes about the downsides:**
 
-Rapid Splice only ever uses ffmpeg copy to join clips. It doesn't re-encode videos. This means exports can be a little choppy - it'll start at the nearest keyframe to the timestamp you choose, which could be up to a few seconds off. That's the tradeoff for how quick it runs, and why I only really recommend using Rapid Splice for long compilation-style videos.
+Rapid Splice only ever uses stream copy to join clips. It doesn't re-encode videos. This means exports can be a little choppy - it'll start at the nearest keyframe to the timestamp you choose, which could be up to a few seconds off. That's the tradeoff for how quick it runs, and why I only really recommend using Rapid Splice for long compilation-style videos.
 
 ## AI Disclosure
 
-Used claude to get the project up and running, help with some features and review my code along the way.
+Used Claude to get the project up and running, help with some features and review my code along the way.
