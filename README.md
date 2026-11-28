@@ -52,11 +52,11 @@ $ npm run build:linux
 
 **To Trim:**
 
-	1. Load the video you want to trim into the editor.
-	1. Scrub until you find the timestamp you want the video to start at, and hit `i` (set the `in` point).
-	1. Find the timestamp you want the video to end at, and hit `o` (set the `out` point).
-	1. Click `Add Clip`
-	1. Click `Export`
+1. Load the video you want to trim into the editor.
+2. Scrub until you find the timestamp you want the video to start at, and hit `i` (set the `in` point).
+3. Find the timestamp you want the video to end at, and hit `o` (set the `out` point).
+4. Click `Add Clip`
+5. Click `Export`
 
 **To join multiple videos into the same clip**
 
