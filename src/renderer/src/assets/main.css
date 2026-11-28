@@ -508,8 +508,48 @@ body {
 .sequence-section {
   flex: none;
   background: var(--dusk-blue-dark);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   border-bottom: 1px solid var(--dusk-blue-deeper);
   padding: 12px 16px;
+}
+/* Ambient gradient: a layer 3× the row's width slides back and forth.
+   Animating transform (not background-position) keeps it on the GPU, so no per-frame repaint. */
+.sequence-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 100%;
+  z-index: -1;
+  background: linear-gradient(
+    100deg,
+    var(--dusk-blue-dark) 0%,
+    var(--dark-amaranth) 33%,
+    var(--dusk-blue-dark) 66%,
+    var(--dark-amaranth) 100%
+  );
+  animation: ambient-drift 30s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ambient-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-66.667%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sequence-section::before {
+    animation: none;
+  }
+}
+/* Frozen while a startup modal is open; resumes from the same position */
+.app:has(.modal-backdrop) .sequence-section::before {
+  animation-play-state: paused;
 }
 .sequence-header {
   display: flex;
