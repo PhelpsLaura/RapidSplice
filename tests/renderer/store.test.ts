@@ -216,6 +216,28 @@ describe('clips', () => {
     expect(useStore.getState().player).toMatchObject({ inPoint, outPoint })
   })
 
+  it.each([
+    ['In is below 0', -1, 60],
+    ['Out is past the duration', 30, 121]
+  ])('adds nothing when %s', (_, inPoint, outPoint) => {
+    useStore.getState().loadFile(first, 120)
+    setMarks(inPoint, outPoint)
+    const { clips, thumbnails } = useStore.getState()
+    useStore.getState().addClip()
+    expect(useStore.getState().clips).toBe(clips)
+    expect(useStore.getState().thumbnails).toBe(thumbnails)
+    expect(getThumbnail).not.toHaveBeenCalled()
+  })
+
+  it('adds a clip exactly from 0 to the duration', () => {
+    useStore.getState().loadFile(first, 120)
+    setMarks(0, 120)
+    useStore.getState().addClip()
+    expect(useStore.getState().clips).toEqual([
+      expect.objectContaining({ startTime: 0, endTime: 120 })
+    ])
+  })
+
   it('adds nothing with no file', () => {
     useStore.getState().addClip()
     expect(useStore.getState().clips).toEqual([])
@@ -253,7 +275,8 @@ describe('clips', () => {
   it.each([
     ['In < Out', 10, 90],
     ['In = Out', 30, 30],
-    ['In is less than 10 ms after Out', 30.005, 30]
+    ['In is less than 10 ms after Out', 30.005, 30],
+    ['the swapped Out would be past the duration', 121, 10]
   ])('does not swap when %s', (_, inPoint, outPoint) => {
     useStore.getState().loadFile(first, 120)
     setMarks(inPoint, outPoint)

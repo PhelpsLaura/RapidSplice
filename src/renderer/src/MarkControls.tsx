@@ -1,9 +1,10 @@
 import { memo, useId } from 'react'
-import { canSwap, isValidRange } from './marks'
+import { canAddClip, canSwap, isValidRange } from './marks'
 import { formatDuration, formatTimestamp } from './time'
 
 interface Props {
   marks: { inPoint: number; outPoint: number } | null // null with no file open
+  duration: number // 0 with no file open
   onMarkIn: () => void
   onMarkOut: () => void
   onSwap: () => void
@@ -11,14 +12,18 @@ interface Props {
 }
 
 const INVALID_RANGE = 'Out point must be at least 0.01s after In point'
+const OUT_OF_BOUNDS = 'In and Out must be within the video'
 const SWAP = 'Swap In and Out'
 
 // Disabled (no file) takes precedence over invalid (Out less than 10 ms after
-// In), so with no file nothing is drawn in the invalid style.
+// In, or either mark outside the video), so with no file nothing is drawn in
+// the invalid style. When both checks fail, the range message is shown, since
+// fixing the order comes first.
 // Memoised: Player re-renders every frame during playback, but these props
 // only change when the marks do.
 const MarkControls = memo(function MarkControls({
   marks,
+  duration,
   onMarkIn,
   onMarkOut,
   onSwap,
@@ -28,9 +33,10 @@ const MarkControls = memo(function MarkControls({
   const disabled = marks === null
   const inPoint = marks?.inPoint ?? 0
   const outPoint = marks?.outPoint ?? 0
-  const invalid = !disabled && !isValidRange(inPoint, outPoint)
+  const invalid = !disabled && !canAddClip(inPoint, outPoint, duration)
   const invalidClass = invalid ? ' invalid' : ''
-  const showSwap = !disabled && canSwap(inPoint, outPoint)
+  const tooltip = isValidRange(inPoint, outPoint) ? OUT_OF_BOUNDS : INVALID_RANGE
+  const showSwap = !disabled && canSwap(inPoint, outPoint, duration)
 
   return (
     <>
@@ -75,7 +81,7 @@ const MarkControls = memo(function MarkControls({
         </button>
         {invalid && (
           <div className="tooltip" role="tooltip" id={tooltipId}>
-            {INVALID_RANGE}
+            {tooltip}
           </div>
         )}
       </div>

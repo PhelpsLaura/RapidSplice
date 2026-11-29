@@ -195,6 +195,15 @@ describe('Player', () => {
     for (const label of labels()) expect(label).toHaveClass('invalid')
   })
 
+  it.each([
+    ['In is below 0', { inPoint: -1, outPoint: 150 }],
+    ['Out is past the duration', { inPoint: 50, outPoint: 201 }]
+  ])('draws an out-of-bounds region box as invalid when %s', (_, marks) => {
+    renderPlayer(FILE, 200, marks)
+    expect(region()).toHaveClass('invalid')
+    for (const label of labels()) expect(label).toHaveClass('invalid')
+  })
+
   it('sets In to the video time from the button and from I', () => {
     const video = renderPlayer()
     setVideo(video, { currentTime: 12.3456 })

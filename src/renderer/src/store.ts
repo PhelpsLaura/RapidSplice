@@ -9,7 +9,7 @@ import type {
   FfmpegCheckResult,
   JpegBytes
 } from '../../shared/types'
-import { canSwap, isValidRange } from './marks'
+import { canAddClip, canSwap } from './marks'
 
 // A clip's thumbnail, keyed by clip id in `thumbnails`. `url` is a Blob URL
 // for the JPEG bytes, made when they arrive and revoked when the clip is removed.
@@ -32,7 +32,7 @@ export interface EditorState {
   // null until the first file is opened
   player: {
     sourceFile: AbsolutePath
-    duration: number // from <video> loadedmetadata
+    duration: number // read once by loadDuration's hidden probe <video>
     inPoint: number // pending clip; reset to 0 on file load, kept after Add Clip
     outPoint: number // pending clip; reset to duration on file load, kept after Add Clip
   } | null
@@ -218,14 +218,14 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
 
     swapMarks: () => {
       const { player } = get()
-      if (player && canSwap(player.inPoint, player.outPoint)) {
+      if (player && canSwap(player.inPoint, player.outPoint, player.duration)) {
         set({ player: { ...player, inPoint: player.outPoint, outPoint: player.inPoint } })
       }
     },
 
     addClip: () => {
       const { player, clips, thumbnails } = get()
-      if (!player || !isValidRange(player.inPoint, player.outPoint)) return
+      if (!player || !canAddClip(player.inPoint, player.outPoint, player.duration)) return
       const clip: Clip = {
         id: nanoid() as ClipId,
         sourceFile: player.sourceFile,

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { toMediaUrl } from '../../shared/media'
 import type { AbsolutePath } from '../../shared/types'
 import MarkControls from './MarkControls'
-import { isValidRange } from './marks'
+import { canAddClip } from './marks'
 import { formatTimestamp } from './time'
 import { usePlaybackShortcuts } from './usePlaybackShortcuts'
 
@@ -144,7 +144,7 @@ function Player({
         <div className="scrubber-layers" style={layerPositions}>
           <div className="scrubber-track" />
           <div className="scrubber-fill" />
-          {marks && <RegionBox marks={marks} />}
+          {marks && <RegionBox marks={marks} duration={duration} />}
         </div>
         <input
           type="range"
@@ -172,6 +172,7 @@ function Player({
         <div className="spacer" />
         <MarkControls
           marks={marks}
+          duration={duration}
           onMarkIn={markIn}
           onMarkOut={markOut}
           onSwap={onSwap}
@@ -184,6 +185,7 @@ function Player({
 
 interface RegionBoxProps {
   marks: { inPoint: number; outPoint: number }
+  duration: number
 }
 
 // The box spans --region-start to --region-end, min(In, Out) to max(In, Out).
@@ -191,9 +193,10 @@ interface RegionBoxProps {
 // right. Memoised, like MarkControls: Player re-renders
 // every frame during playback, but the marks don't change.
 const RegionBox = memo(function RegionBox({
-  marks: { inPoint, outPoint }
+  marks: { inPoint, outPoint },
+  duration
 }: RegionBoxProps): React.JSX.Element {
-  const invalidClass = isValidRange(inPoint, outPoint) ? '' : ' invalid'
+  const invalidClass = canAddClip(inPoint, outPoint, duration) ? '' : ' invalid'
   return (
     <>
       <div className={`scrubber-region${invalidClass}`} />
