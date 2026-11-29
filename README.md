@@ -61,6 +61,14 @@ That's it, it's really that simple. For now at least - I plan to add more robust
 
 Rapid Splice only ever uses stream copy to join clips. It doesn't re-encode videos. This means exports can be a little choppy - it'll start at the nearest keyframe to the timestamp you choose, which could be up to a few seconds off. That's the tradeoff for how quick it runs, and why I only really recommend using Rapid Splice for long compilation-style videos.
 
+# Project Roadmap
+
+I've made this repo public with the basic MVP, but here's what I plan for the future:
+
+- **Quality of Life features** - the ability to switch between videos you've already loaded in, an undo button, better error messages when something goes wrong.
+- **Fine-grain timestamp selection** - easily grab the right timestamp from long videos, plus the ability to drag the in/out points
+- **Re-encode support** - An option to re-encode videos. This will be slower, but will allow for more precise cutting and will allow stitching clips with mixed formats.
+
 ## AI Disclosure
 
 Used Claude to get the project up and running, help with some features and review my code along the way.
