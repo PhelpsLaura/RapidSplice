@@ -1,5 +1,6 @@
 import { memo, useId } from 'react'
-import { canAddClip, canSwap, isValidRange } from './marks'
+import { isValidRange } from '../../shared/clips'
+import { canAddClip, canSwap } from './marks'
 import { formatDuration, formatTimestamp } from './time'
 
 interface Props {

@@ -337,6 +337,11 @@ describe('parseExportJob', () => {
     expect(parseExportJob(withClip({ startTime: 0, endTime: 0.01 }))).not.toBeNull()
   })
 
+  it('accepts a 10 ms clip despite floating-point error', () => {
+    expect(parseExportJob(withClip({ startTime: 10, endTime: 10.01 }))).not.toBeNull()
+    expect(parseExportJob(withClip({ startTime: 0.1, endTime: 0.11 }))).not.toBeNull()
+  })
+
   it('rejects a non-object clip', () => {
     expect(parseExportJob([{ ...valid(), clips: ['clip'] }])).toBeNull()
   })

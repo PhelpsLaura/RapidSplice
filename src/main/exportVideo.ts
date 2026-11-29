@@ -12,6 +12,7 @@ import type {
   ExportProgress,
   ExportResult
 } from '../shared/types'
+import { isValidRange } from '../shared/clips'
 import { addExportedFile, isAllowedOutput } from './exportOutputs'
 import { parseClipId } from './ffmpeg'
 import { sendExportProgress } from './ipc'
@@ -24,9 +25,6 @@ export const PROBE_TIMEOUT_MS = 30_000
 
 // More clips than anyone would mark by hand; keeps a bad request small
 export const MAX_CLIPS = 1000
-
-// Matches the renderer's isValidRange
-const MIN_CLIP_SECONDS = 0.01
 
 // Shown when an `fs` call fails unexpectedly (e.g. writing the join's list file)
 const UNEXPECTED_REASON = 'Something went wrong during the export.'
@@ -56,7 +54,7 @@ function parseClip(value: unknown): Clip | null {
   if (clipId === null || typeof sourceFile !== 'string') return null
   if (typeof startTime !== 'number' || typeof endTime !== 'number') return null
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return null
-  if (startTime < 0 || endTime - startTime < MIN_CLIP_SECONDS) return null
+  if (startTime < 0 || !isValidRange(startTime, endTime)) return null
   const source = toAbsolutePath(sourceFile)
   if (source === null || !isAllowed(source)) return null
   // parseClipId checked the shape; the brand is ours to give

@@ -1,18 +1,4 @@
-// The shortest clip that can be added, in seconds (10 ms). The mark buttons
-// show hundredths, so below this both could show the same time while a
-// near-empty clip is still valid.
-export const MIN_CLIP_LENGTH = 0.01
-
-// Absorbs floating-point error, so e.g. In 0.1 and Out 0.11 (whose difference
-// is 0.009999999…) count as exactly 10 ms apart
-const EPSILON = 1e-9
-
-// Whether Out is at least MIN_CLIP_LENGTH after In. In >= Out, or Out less
-// than MIN_CLIP_LENGTH after In, is still a legitimate state to be in; it just
-// can't be added.
-export function isValidRange(inPoint: number, outPoint: number): boolean {
-  return outPoint - inPoint >= MIN_CLIP_LENGTH - EPSILON
-}
+import { EPSILON, isValidRange } from '../../shared/clips'
 
 // Whether In and Out each lie within the video, 0 to `duration`. A mark
 // exactly at either edge (allowing for float error) is in bounds. Each mark

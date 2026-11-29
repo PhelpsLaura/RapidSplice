@@ -7,7 +7,8 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "tests/main/**/*",
-    "tests/preload/**/*"
+    "tests/preload/**/*",
+    "tests/shared/**/*"
   ],
   "compilerOptions": {
     "composite": true,
