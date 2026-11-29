@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
 import ClipSequence from '../../src/renderer/src/ClipSequence'
 import { fileName } from '../../src/renderer/src/fileName'
-import { useStore, type Thumbnail } from '../../src/renderer/src/store'
+import { useStore, type Direction, type Thumbnail } from '../../src/renderer/src/store'
 
 // Each card calls fileName once per render, so its calls count card renders
 vi.mock('../../src/renderer/src/fileName', async (importOriginal) => {
@@ -47,7 +47,7 @@ function loadingFor(clips: Clip[]): void {
 }
 
 function renderSequence(clips: Clip[]): {
-  onMove: (id: ClipId, direction: -1 | 1) => void
+  onMove: (id: ClipId, direction: Direction) => void
   onRemove: (id: ClipId) => void
   rerender: (clips: Clip[]) => void
 } {

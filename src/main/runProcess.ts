@@ -43,6 +43,13 @@ export type ProcessOutcome =
   | { kind: 'cancelled' } // kill() was called or options.signal aborted
   | { kind: 'kill-failed' } // killed, but still hadn't exited KILL_DEADLINE_MS later
 
+// Whether the process exited with code 0
+export function succeeded(
+  outcome: ProcessOutcome
+): outcome is Extract<ProcessOutcome, { kind: 'exited' }> {
+  return outcome.kind === 'exited' && outcome.code === 0
+}
+
 type StopOutcome = Extract<
   ProcessOutcome,
   { kind: 'output-too-large' | 'output-error' | 'timed-out' | 'cancelled' }
@@ -101,6 +108,19 @@ function killGroup(pid: number): void {
   }
 }
 
+// Ends the process `pid` and everything it started (/T), forcibly (/F)
+function taskkillArgs(pid: number): string[] {
+  return ['/PID', String(pid), '/T', '/F']
+}
+
+// The options both taskkill calls use
+const TASKKILL_OPTIONS = {
+  shell: false,
+  windowsHide: true,
+  stdio: 'ignore',
+  timeout: TASKKILL_TIMEOUT_MS
+} as const
+
 // On Windows, /T ends the process and everything it started. It finds them
 // through their parent's pid, so it must run while the process is alive.
 // `fallback` runs at most once, and only if taskkill may not have worked.
@@ -112,11 +132,8 @@ function taskkill(pid: number, fallback: () => void): void {
     fallback()
   }
   try {
-    const killer = spawn(TASKKILL, ['/PID', String(pid), '/T', '/F'], {
-      shell: false,
-      windowsHide: true,
-      stdio: 'ignore',
-      timeout: TASKKILL_TIMEOUT_MS,
+    const killer = spawn(TASKKILL, taskkillArgs(pid), {
+      ...TASKKILL_OPTIONS,
       killSignal: 'SIGKILL'
     })
     // `error` can be followed by `exit`, hence the once
@@ -132,12 +149,7 @@ function taskkill(pid: number, fallback: () => void): void {
 }
 
 function taskkillSync(pid: number): void {
-  spawnSync(TASKKILL, ['/PID', String(pid), '/T', '/F'], {
-    shell: false,
-    windowsHide: true,
-    stdio: 'ignore',
-    timeout: TASKKILL_TIMEOUT_MS
-  })
+  spawnSync(TASKKILL, taskkillArgs(pid), TASKKILL_OPTIONS)
 }
 
 // `args` go straight to the process (shell: false), so arguments with spaces

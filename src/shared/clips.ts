@@ -1,3 +1,5 @@
+import type { Clip } from './types'
+
 // The shortest clip that can be added, in seconds (10 ms). The mark buttons
 // show hundredths, so below this both could show the same time while a
 // near-empty clip is still valid.
@@ -12,4 +14,9 @@ export const EPSILON = 1e-9
 // can't be added.
 export function isValidRange(inPoint: number, outPoint: number): boolean {
   return outPoint - inPoint >= MIN_CLIP_SECONDS - EPSILON
+}
+
+// A clip's length in seconds
+export function clipDuration(clip: Clip): number {
+  return clip.endTime - clip.startTime
 }

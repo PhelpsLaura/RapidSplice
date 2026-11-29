@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } fr
 import { render, screen, fireEvent } from '@testing-library/react'
 import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
 import ClipCard from '../../src/renderer/src/ClipCard'
-import type { Thumbnail } from '../../src/renderer/src/store'
+import type { Direction, Thumbnail } from '../../src/renderer/src/store'
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>
@@ -28,7 +28,7 @@ const clip: Clip = {
 const URL_A = 'blob:test-a'
 
 function renderCard(options: { thumbnail?: Thumbnail; isFirst?: boolean; isLast?: boolean } = {}): {
-  onMove: (id: ClipId, direction: -1 | 1) => void
+  onMove: (id: ClipId, direction: Direction) => void
   onRemove: (id: ClipId) => void
 } {
   const callbacks = { onMove: vi.fn(), onRemove: vi.fn() }

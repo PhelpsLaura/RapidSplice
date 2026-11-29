@@ -1,7 +1,8 @@
 import { memo } from 'react'
+import { clipDuration } from '../../shared/clips'
 import type { Clip, ClipId } from '../../shared/types'
 import { fileName } from './fileName'
-import type { Thumbnail } from './store'
+import type { Direction, Thumbnail } from './store'
 import { formatClockTime, formatDuration } from './time'
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
   // Called with the card's own clip id. Pass functions that don't change
   // between renders (the store's actions): the card is memoised, so with
   // stable props it re-renders only when its clip, thumbnail or position does.
-  onMove: (id: ClipId, direction: -1 | 1) => void
+  onMove: (id: ClipId, direction: Direction) => void
   onRemove: (id: ClipId) => void
 }
 
@@ -33,7 +34,7 @@ const ClipCard = memo(function ClipCard({
       <div className="clip-filename" title={name}>
         {name}
       </div>
-      <div className="clip-duration">{formatDuration(clip.endTime - clip.startTime)}</div>
+      <div className="clip-duration">{formatDuration(clipDuration(clip))}</div>
       <div className="clip-actions">
         <button
           className="clip-btn"

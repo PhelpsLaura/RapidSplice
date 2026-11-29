@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
 import type { Clip, ClipId } from '../../shared/types'
 import ClipCard from './ClipCard'
-import { useStore, type Thumbnail } from './store'
+import { clipCountLabel, totalDuration } from './clipSummary'
+import { useStore, type Direction, type Thumbnail } from './store'
 import { formatDuration } from './time'
 
 interface Props {
   clips: Clip[]
-  onMove: (id: ClipId, direction: -1 | 1) => void
+  onMove: (id: ClipId, direction: Direction) => void
   onRemove: (id: ClipId) => void
 }
 
@@ -15,9 +16,7 @@ const LOADING: Thumbnail = { status: 'loading' }
 // `1 clip · 38s total`, `3 clips · 2m 14s total`. The total is of the
 // unrounded durations, so it can differ by a second from the cards' badges.
 function summary(clips: Clip[]): string {
-  const total = clips.reduce((sum, c) => sum + (c.endTime - c.startTime), 0)
-  const count = clips.length === 1 ? '1 clip' : `${clips.length} clips`
-  return `${count} · ${formatDuration(total)} total`
+  return `${clipCountLabel(clips)} · ${formatDuration(totalDuration(clips))} total`
 }
 
 // Thumbnails come straight from the store, so a thumbnail arriving re-renders

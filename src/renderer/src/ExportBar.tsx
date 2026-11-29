@@ -1,4 +1,5 @@
-import type { Clip, ExportProgress } from '../../shared/types'
+import type { Clip, ExportProgress, NonEmpty } from '../../shared/types'
+import { clipCountLabel, totalDuration } from './clipSummary'
 import { fileName } from './fileName'
 import { useStore, type ExportState } from './store'
 import { formatDuration } from './time'
@@ -10,15 +11,6 @@ interface Props {
 
 // Widens the gap between the bold heading and the text after it
 const GAP = ' '
-
-function clipCount(clips: Clip[]): string {
-  return clips.length === 1 ? '1 clip' : `${clips.length} clips`
-}
-
-// The sum of the unrounded durations, as in the clip row's header
-function totalDuration(clips: Clip[]): string {
-  return formatDuration(clips.reduce((sum, c) => sum + (c.endTime - c.startTime), 0))
-}
 
 // The distinct source filenames, in the order the clips first use them
 function sourceNames(clips: Clip[]): string {
@@ -36,7 +28,7 @@ function Step({
   clips,
   progress
 }: {
-  clips: [Clip, ...Clip[]]
+  clips: NonEmpty<Clip>
   progress: ExportProgress | null
 }): React.JSX.Element {
   if (progress === null) return <>Checking source formats</>
@@ -82,11 +74,13 @@ function ExportBar({ clips, platform }: Props): React.JSX.Element {
           </div>
         )
       }
-      const summary = `${clipCount(clips)} · ${totalDuration(clips)} · ${sourceNames(clips)}`
+      const count = clipCountLabel(clips)
+      const total = formatDuration(totalDuration(clips))
+      const summary = `${count} · ${total} · ${sourceNames(clips)}`
       return (
         <div className="export-bar">
           <div className="export-info" title={summary}>
-            <strong>{clipCount(clips)}</strong> · {totalDuration(clips)} · {sourceNames(clips)}
+            <strong>{count}</strong> · {total} · {sourceNames(clips)}
           </div>
           {exportButton(true)}
         </div>
@@ -132,8 +126,8 @@ function ExportBar({ clips, platform }: Props): React.JSX.Element {
           </span>
           <div className="export-status">
             <div className="export-step">
-              <strong>Export complete</strong> {GAP}·{GAP} {clipCount(state.clips)} ·{' '}
-              {totalDuration(state.clips)}
+              <strong>Export complete</strong> {GAP}·{GAP} {clipCountLabel(state.clips)} ·{' '}
+              {formatDuration(totalDuration(state.clips))}
             </div>
             <div className="export-path" title={state.outputPath}>
               {state.outputPath}

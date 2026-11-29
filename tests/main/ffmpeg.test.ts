@@ -9,6 +9,7 @@ import {
   checkFfmpeg,
   closeThumbnailQueue,
   extractThumbnail,
+  ffmpegSeconds,
   parseClipId,
   parseFfmpegVersion,
   parseThumbnailArgs,
@@ -20,7 +21,11 @@ import {
 import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
 import { runProcess, type ProcessOutcome, type RunningProcess } from '../../src/main/runProcess'
 
-vi.mock('../../src/main/runProcess')
+// Only runProcess is stubbed; succeeded stays real
+vi.mock('../../src/main/runProcess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/runProcess')>()),
+  runProcess: vi.fn()
+}))
 
 // clearMocks keeps implementations, so one test's outcomes would otherwise
 // leak into a later test that forgets to set its own. The opened files and
@@ -133,6 +138,12 @@ describe('withMacInstallDirs', () => {
     const all = '/opt/homebrew/bin:/usr/local/bin:/opt/local/bin'
     expect(withMacInstallDirs(undefined)).toBe(all)
     expect(withMacInstallDirs('')).toBe(all)
+  })
+})
+
+describe('ffmpegSeconds', () => {
+  it('writes a tiny time in decimal, not exponent form', () => {
+    expect(ffmpegSeconds(9e-7)).toBe('0.000001')
   })
 })
 

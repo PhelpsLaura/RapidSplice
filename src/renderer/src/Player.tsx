@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { toMediaUrl } from '../../shared/media'
 import type { AbsolutePath } from '../../shared/types'
 import MarkControls from './MarkControls'
-import { canAddClip } from './marks'
+import { canAddClip, type Marks } from './marks'
 import { formatTimestamp } from './time'
 import { usePlaybackShortcuts } from './usePlaybackShortcuts'
 
@@ -10,7 +10,7 @@ interface Props {
   sourceFile: AbsolutePath | null // null with no file open
   duration: number // 0 with no file open
   shortcutsEnabled: boolean // false while a startup modal is shown
-  marks: { inPoint: number; outPoint: number } | null // null with no file open
+  marks: Marks | null // null with no file open
   onSetIn: (time: number) => void
   onSetOut: (time: number) => void
   onSwap: () => void
@@ -184,7 +184,7 @@ function Player({
 }
 
 interface RegionBoxProps {
-  marks: { inPoint: number; outPoint: number }
+  marks: Marks
   duration: number
 }
 

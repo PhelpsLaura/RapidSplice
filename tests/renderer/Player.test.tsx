@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import type { AbsolutePath } from '../../src/shared/types'
 import { toMediaUrl } from '../../src/shared/media'
 import Player from '../../src/renderer/src/Player'
+import type { Marks } from '../../src/renderer/src/marks'
 
 const FILE = '/Users/me/recording.mp4' as AbsolutePath
 
@@ -32,15 +33,13 @@ afterEach(() => {
   }
 })
 
-type Marks = { inPoint: number; outPoint: number } | null
-
 const onSetIn = vi.fn<(time: number) => void>()
 const onSetOut = vi.fn<(time: number) => void>()
 
 function renderPlayer(
   sourceFile: AbsolutePath | null = FILE,
   duration = 120,
-  marks: Marks = sourceFile === null ? null : { inPoint: 0, outPoint: duration }
+  marks: Marks | null = sourceFile === null ? null : { inPoint: 0, outPoint: duration }
 ): HTMLVideoElement {
   const { container } = render(
     <Player

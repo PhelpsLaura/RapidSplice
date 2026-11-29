@@ -21,7 +21,8 @@ import type {
   ClipId,
   ExportJob,
   ExportProgress,
-  ExportResult
+  ExportResult,
+  NonEmpty
 } from '../../src/shared/types'
 import {
   MAX_CLIPS,
@@ -50,7 +51,11 @@ import { sendExportProgress } from '../../src/main/ipc'
 import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
 import { runProcess, type ProcessOutcome, type RunOptions } from '../../src/main/runProcess'
 
-vi.mock('../../src/main/runProcess')
+// Only runProcess is stubbed; succeeded stays real
+vi.mock('../../src/main/runProcess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/runProcess')>()),
+  runProcess: vi.fn()
+}))
 vi.mock('../../src/main/ipc', () => ({ sendExportProgress: vi.fn() }))
 
 // Real `ffprobe -v error -show_entries stream=… -of json` output (ffprobe
@@ -212,7 +217,7 @@ function clip(sourceFile: AbsolutePath, startTime: number, endTime: number): Cli
   return { id: `clip-${++nextId}` as ClipId, sourceFile, startTime, endTime }
 }
 
-function job(clips: [Clip, ...Clip[]], outputPath: AbsolutePath): ExportJob {
+function job(clips: NonEmpty<Clip>, outputPath: AbsolutePath): ExportJob {
   return { clips, outputPath }
 }
 
@@ -722,7 +727,7 @@ describe('runExport', () => {
     const a = source('a.mp4')
     const b = source('b.mp4')
     const out = output()
-    const clips: [Clip, ...Clip[]] = [clip(a, 1, 2), clip(b, 3, 4), clip(a, 5, 6)]
+    const clips: NonEmpty<Clip> = [clip(a, 1, 2), clip(b, 3, 4), clip(a, 5, 6)]
     const run = start(job(clips, out))
     expect(await run.result).toEqual({ status: 'success', outputPath: out })
 
@@ -983,7 +988,7 @@ describe('runExport', () => {
     // Runs an export whose `step`th process (0-based) waits for the test.
     // Returns once that process has started.
     async function startHeld(
-      clips: [Clip, ...Clip[]],
+      clips: NonEmpty<Clip>,
       out: AbsolutePath,
       step: number
     ): Promise<{ run: Run; held: ReturnType<typeof gate> }> {

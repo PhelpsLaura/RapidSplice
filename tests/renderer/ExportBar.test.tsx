@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
+import type { AbsolutePath, Clip, ClipId, NonEmpty } from '../../src/shared/types'
 import ExportBar from '../../src/renderer/src/ExportBar'
 import { useStore, type ExportState } from '../../src/renderer/src/store'
 
@@ -36,7 +36,7 @@ function makeClip(id: string, file: string, startTime: number, endTime: number):
 const A1 = makeClip('a1', 'recording.mp4', 0, 38.4) // 38.4s
 const B = makeClip('b', 'b-roll.mp4', 10, 70) // 60s
 const A2 = makeClip('a2', 'recording.mp4', 100, 135.4) // 35.4s; total 133.8 → 2m 14s
-const THREE: [Clip, ...Clip[]] = [A1, B, A2]
+const THREE: NonEmpty<Clip> = [A1, B, A2]
 const OUT = '/Users/me/Movies/episode-42-final.mp4' as AbsolutePath
 
 function renderBar(

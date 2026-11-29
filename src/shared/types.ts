@@ -26,8 +26,11 @@ export interface FfmpegCheckResult {
   ffprobe: boolean
 }
 
+// An array with at least one element
+export type NonEmpty<T> = [T, ...T[]]
+
 export interface ExportJob {
-  clips: [Clip, ...Clip[]] // snapshot at time of export; order = export order
+  clips: NonEmpty<Clip> // snapshot at time of export; order = export order
   outputPath: AbsolutePath // chosen in the save dialog
 }
 
@@ -38,13 +41,18 @@ export type ExportProgress =
   | { phase: 'trimming'; clipIndex: number } // 0-based index into job.clips
   | { phase: 'concatenating' }
 
+// `reason` is one line. `detail` may be several (the mismatched properties,
+// or ffmpeg's stderr tail); null when there's nothing more to show.
+// `tempDir` is the temp folder kept for debugging, or null when there is none.
+export type ExportError = {
+  status: 'error'
+  reason: string
+  detail: string | null
+  tempDir: AbsolutePath | null
+}
+
 export type ExportResult =
-  | { status: 'success'; outputPath: AbsolutePath }
-  | { status: 'cancelled' }
-  // `reason` is one line. `detail` may be several (the mismatched properties,
-  // or ffmpeg's stderr tail); null when there's nothing more to show.
-  // `tempDir` is the temp folder kept for debugging, or null when there is none.
-  | { status: 'error'; reason: string; detail: string | null; tempDir: AbsolutePath | null }
+  { status: 'success'; outputPath: AbsolutePath } | { status: 'cancelled' } | ExportError
 
 // Shape of `window.api`, exposed by the preload
 export interface ElectronAPI {

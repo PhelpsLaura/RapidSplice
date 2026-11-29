@@ -10,7 +10,7 @@ import type {
   FfmpegCheckResult,
   JpegBytes
 } from '../../src/shared/types'
-import { useStore, type ExportState } from '../../src/renderer/src/store'
+import { useStore, type Direction, type ExportState } from '../../src/renderer/src/store'
 
 // The rejection paths log on purpose, so they're tested here rather than in
 // the component tests, which fail on any console.error
@@ -497,7 +497,7 @@ describe('thumbnails', () => {
       expect(order()).toEqual([ids[0], ids[2], ids[1]])
     })
 
-    it.each<[string, number, -1 | 1]>([
+    it.each<[string, number, Direction]>([
       ['the first clip left', 0, -1],
       ['the last clip right', 2, 1]
     ])('changes nothing moving %s', (_, index, direction) => {

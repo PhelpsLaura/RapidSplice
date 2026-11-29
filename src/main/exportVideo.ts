@@ -8,17 +8,19 @@ import type {
   AbsolutePath,
   Clip,
   ClipId,
+  ExportError,
   ExportJob,
   ExportProgress,
   ExportResult
 } from '../shared/types'
-import { isValidRange } from '../shared/clips'
+import { clipDuration, isValidRange } from '../shared/clips'
+import { errorMessage } from '../shared/errors'
 import { addExportedFile, isAllowedOutput } from './exportOutputs'
-import { parseClipId } from './ffmpeg'
+import { ffmpegSeconds, parseClipId } from './ffmpeg'
 import { sendExportProgress } from './ipc'
 import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
-import { runProcess, type ProcessOutcome } from './runProcess'
+import { runProcess, succeeded, type ProcessOutcome } from './runProcess'
 
 // A probe only reads headers, so it should finish at once
 export const PROBE_TIMEOUT_MS = 30_000
@@ -28,8 +30,6 @@ export const MAX_CLIPS = 1000
 
 // Shown when an `fs` call fails unexpectedly (e.g. writing the join's list file)
 const UNEXPECTED_REASON = 'Something went wrong during the export.'
-
-type ExportError = Extract<ExportResult, { status: 'error' }>
 
 function exportError(
   reason: string,
@@ -99,6 +99,7 @@ async function realOutputPath(path: AbsolutePath): Promise<string> {
   }
 }
 
+// Differs from realOutputPath because a source must already exist
 async function realSourcePath(path: AbsolutePath): Promise<string> {
   try {
     return await realpath(path)
@@ -299,18 +300,18 @@ const MISMATCH_REASON =
 // -avoid_negative_ts make_zero starts each cut at timestamp 0, so the join's
 // timestamps don't jump. The first video stream and every audio stream are
 // kept; subtitle, data and timecode streams often can't be stream-copied
-// into another container. toFixed(6): String() would write tiny times as `5e-7`.
+// into another container.
 export function cutArgs(clip: Clip, outPath: string): string[] {
   return [
     '-nostdin',
     '-loglevel',
     'error',
     '-ss',
-    clip.startTime.toFixed(6),
+    ffmpegSeconds(clip.startTime),
     '-i',
     clip.sourceFile,
     '-t',
-    (clip.endTime - clip.startTime).toFixed(6),
+    ffmpegSeconds(clipDuration(clip)),
     '-map',
     '0:v:0',
     '-map',
@@ -370,12 +371,6 @@ export function partialPathFor(outputPath: AbsolutePath): AbsolutePath {
 
 // ─── Outcomes ─────────────────────────────────────────────────────────────
 
-function succeeded(
-  outcome: ProcessOutcome
-): outcome is Extract<ProcessOutcome, { kind: 'exited' }> {
-  return outcome.kind === 'exited' && outcome.code === 0
-}
-
 function stderrDetail(stderr: string): string | null {
   const lines = stderr.replace(/\r\n/g, '\n').split('\n')
   while (lines.length > 0 && lines[0].trim() === '') lines.shift()
@@ -424,7 +419,7 @@ async function removeQuietly(path: string | null): Promise<void> {
   try {
     await rm(path, { recursive: true, force: true })
   } catch (e) {
-    console.error('could not delete export file', path, e)
+    console.error('could not delete', path, e)
   }
 }
 
@@ -455,7 +450,7 @@ export async function runExport(job: ExportJob, options: RunExportOptions): Prom
     return await runSteps(job, options, files, cancel, fail)
   } catch (e) {
     if (signal.aborted) return cancel()
-    return fail(UNEXPECTED_REASON, e instanceof Error ? e.message : String(e))
+    return fail(UNEXPECTED_REASON, errorMessage(e))
   }
 }
 
@@ -495,10 +490,7 @@ async function runSteps(
   try {
     files.tempDir = (await mkdtemp(join(tmpdir(), 'rapidsplice-'))) as AbsolutePath
   } catch (e) {
-    return exportError(
-      "Couldn't create a temporary folder.",
-      e instanceof Error ? e.message : String(e)
-    )
+    return exportError("Couldn't create a temporary folder.", errorMessage(e))
   }
   const tempDir = files.tempDir
   const partialPath = partialPathFor(outputPath)
@@ -541,18 +533,11 @@ async function runSteps(
   try {
     await rename(partialPath, outputPath)
   } catch (e) {
-    return fail(
-      `Couldn't save ${basename(outputPath)}.`,
-      e instanceof Error ? e.message : String(e)
-    )
+    return fail(`Couldn't save ${basename(outputPath)}.`, errorMessage(e))
   }
   files.partialPath = null
 
-  try {
-    await rm(tempDir, { recursive: true, force: true })
-  } catch (e) {
-    console.error('could not delete the temp folder', tempDir, e)
-  }
+  await removeQuietly(tempDir)
   files.tempDir = null
   addExportedFile(outputPath)
   return { status: 'success', outputPath }

@@ -2,7 +2,7 @@ import type { AbsolutePath, FfmpegCheckResult, JpegBytes } from '../shared/types
 import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
 import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
-import { runProcess, type ProcessOutcome } from './runProcess'
+import { runProcess, succeeded } from './runProcess'
 
 // `-version` returns at once, but a hung binary or shim on PATH would otherwise
 // leave the check, and the app, waiting forever with no modal. Generous, since
@@ -22,18 +22,12 @@ export function withMacInstallDirs(path: string | undefined): string {
   return [...dirs, ...missing].join(':')
 }
 
-// Found means "ran and exited 0", so a broken or hung install counts as missing
-function succeeded(
-  outcome: ProcessOutcome
-): outcome is Extract<ProcessOutcome, { kind: 'exited' }> {
-  return outcome.kind === 'exited' && outcome.code === 0
-}
-
 export async function checkFfmpeg(): Promise<FfmpegCheckResult> {
   const [ffmpeg, ffprobe] = await Promise.all([
     runProcess('ffmpeg', ['-version'], { timeoutMs: CHECK_TIMEOUT_MS }).done,
     runProcess('ffprobe', ['-version'], { timeoutMs: CHECK_TIMEOUT_MS }).done
   ])
+  // Found means "ran and exited 0", so a broken or hung install counts as missing
   return {
     ffmpeg: succeeded(ffmpeg)
       ? { found: true, version: parseFfmpegVersion(ffmpeg.stdout.toString('utf8')) }
@@ -51,6 +45,12 @@ export function parseFfmpegVersion(stdout: string): string {
   return match ? match[1] : 'unknown'
 }
 
+// A time in seconds as an ffmpeg argument. String() would write tiny times as
+// `5e-7`, which -ss rejects.
+export function ffmpegSeconds(seconds: number): string {
+  return seconds.toFixed(6)
+}
+
 // Seeking to a keyframe and decoding up to the time is usually well under a
 // second, but a long keyframe interval, a slow disk or a cold first run can
 // take longer. Counted from when ffmpeg starts.
@@ -64,7 +64,6 @@ export const THUMBNAIL_CONCURRENCY = 2
 //   -loglevel error: keeps the collected stderr tail small.
 //   reset_sar=1: uses the display aspect ratio, so a non-square-pixel source
 //     isn't squashed (<img> ignores the JPEG's sample aspect ratio).
-//   toFixed(6): String() would write tiny times as `5e-7`, which -ss rejects.
 export async function extractThumbnail(
   sourceFile: AbsolutePath,
   time: number,
@@ -77,7 +76,7 @@ export async function extractThumbnail(
       '-loglevel',
       'error',
       '-ss',
-      time.toFixed(6),
+      ffmpegSeconds(time),
       '-i',
       sourceFile,
       '-frames:v',

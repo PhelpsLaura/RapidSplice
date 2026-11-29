@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import MarkControls from '../../src/renderer/src/MarkControls'
+import type { Marks } from '../../src/renderer/src/marks'
 
 const TOOLTIP = 'Out point must be at least 0.01s after In point'
 const BOUNDS_TOOLTIP = 'In and Out must be within the video'
@@ -22,7 +23,7 @@ afterEach(() => {
 // The duration defaults to one past every mark the tests use, so only the
 // bounds tests are out of bounds
 function renderControls(
-  marks: { inPoint: number; outPoint: number } | null,
+  marks: Marks | null,
   duration = marks === null ? 0 : 200
 ): {
   onMarkIn: () => void

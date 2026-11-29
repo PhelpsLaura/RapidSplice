@@ -1,5 +1,11 @@
 import { EPSILON, isValidRange } from '../../shared/clips'
 
+// The pending clip's In and Out, in seconds from the start of the video
+export interface Marks {
+  inPoint: number
+  outPoint: number
+}
+
 // Whether In and Out each lie within the video, 0 to `duration`. A mark
 // exactly at either edge (allowing for float error) is in bounds. Each mark
 // is checked against both edges, so the result is correct whichever order

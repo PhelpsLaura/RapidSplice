@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { isValidRange } from '../../src/shared/clips'
+import type { AbsolutePath, Clip, ClipId } from '../../src/shared/types'
+import { clipDuration, isValidRange } from '../../src/shared/clips'
 
 describe('isValidRange', () => {
   it('is valid when In is before Out', () => {
@@ -23,5 +24,17 @@ describe('isValidRange', () => {
 
   it('is invalid when In is after Out', () => {
     expect(isValidRange(20, 10)).toBe(false)
+  })
+})
+
+describe('clipDuration', () => {
+  it('is Out minus In', () => {
+    const clip: Clip = {
+      id: 'c1' as ClipId,
+      sourceFile: '/videos/a.mp4' as AbsolutePath,
+      startTime: 12.5,
+      endTime: 20
+    }
+    expect(clipDuration(clip)).toBe(7.5)
   })
 })

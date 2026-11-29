@@ -1,10 +1,10 @@
 import { memo, useId } from 'react'
-import { isValidRange } from '../../shared/clips'
-import { canAddClip, canSwap } from './marks'
+import { isValidRange, MIN_CLIP_SECONDS } from '../../shared/clips'
+import { canAddClip, canSwap, type Marks } from './marks'
 import { formatDuration, formatTimestamp } from './time'
 
 interface Props {
-  marks: { inPoint: number; outPoint: number } | null // null with no file open
+  marks: Marks | null // null with no file open
   duration: number // 0 with no file open
   onMarkIn: () => void
   onMarkOut: () => void
@@ -12,7 +12,7 @@ interface Props {
   onAddClip: () => void
 }
 
-const INVALID_RANGE = 'Out point must be at least 0.01s after In point'
+const INVALID_RANGE = `Out point must be at least ${MIN_CLIP_SECONDS}s after In point`
 const OUT_OF_BOUNDS = 'In and Out must be within the video'
 const SWAP = 'Swap In and Out'
 

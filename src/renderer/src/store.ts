@@ -4,11 +4,14 @@ import type {
   AbsolutePath,
   Clip,
   ClipId,
+  ExportError,
   ExportProgress,
   ExportResult,
   FfmpegCheckResult,
-  JpegBytes
+  JpegBytes,
+  NonEmpty
 } from '../../shared/types'
+import { errorMessage } from '../../shared/errors'
 import { canAddClip, canSwap } from './marks'
 
 // A clip's thumbnail, keyed by clip id in `thumbnails`. `url` is a Blob URL
@@ -22,10 +25,10 @@ export type Thumbnail =
 // Cancel until main has stopped ffmpeg and deleted the files.
 export type ExportState =
   | { status: 'idle' }
-  | { status: 'running'; clips: [Clip, ...Clip[]]; progress: ExportProgress | null } // null until the first progress event
+  | { status: 'running'; clips: NonEmpty<Clip>; progress: ExportProgress | null } // null until the first progress event
   | { status: 'cancelling' }
-  | { status: 'success'; clips: [Clip, ...Clip[]]; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
-  | { status: 'error'; reason: string; detail: string | null; tempDir: AbsolutePath | null } // until Dismiss or the next export
+  | { status: 'success'; clips: NonEmpty<Clip>; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
+  | ExportError // until Dismiss or the next export
 
 export interface EditorState {
   ffmpeg: FfmpegCheckResult | null // null until the first check finishes
@@ -41,6 +44,9 @@ export interface EditorState {
   thumbnails: Record<ClipId, Thumbnail>
   export: ExportState
 }
+
+// A neighbour's side: left (-1) or right (1)
+export type Direction = -1 | 1
 
 interface Actions {
   // Resolves once the check has finished
@@ -62,8 +68,8 @@ interface Actions {
   // `loading` thumbnail with the clip and requests the frame at its start time
   // in the background.
   addClip: () => void
-  // Swaps the clip with its left (-1) or right (1) neighbour
-  moveClip: (id: ClipId, direction: -1 | 1) => void
+  // Swaps the clip with its neighbour in `direction`
+  moveClip: (id: ClipId, direction: Direction) => void
   // Removes the clip and its thumbnail. A loading thumbnail's request is
   // cancelled; a ready one's Blob URL is revoked.
   removeClip: (id: ClipId) => void
@@ -144,7 +150,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   // The state an export's result leads to. Applied from running or
   // cancelling: a result that arrives after Cancel (too late to stop it)
   // still shows.
-  const settleExport = (clips: [Clip, ...Clip[]], result: ExportResult): void => {
+  const settleExport = (clips: NonEmpty<Clip>, result: ExportResult): void => {
     const { status } = get().export
     if (status !== 'running' && status !== 'cancelling') return
     switch (result.status) {
@@ -174,7 +180,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       export: {
         status: 'error',
         reason: 'Lost contact with the export process.',
-        detail: e instanceof Error ? e.message : String(e),
+        detail: errorMessage(e),
         tempDir: null
       }
     })
@@ -272,7 +278,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       if (current.status === 'running' || current.status === 'cancelling') return
       if (saveDialogOpen || clips.length === 0) return
       const [first, ...rest] = clips
-      const snapshot: [Clip, ...Clip[]] = [first, ...rest]
+      const snapshot: NonEmpty<Clip> = [first, ...rest]
 
       let outputPath: AbsolutePath | null
       saveDialogOpen = true
