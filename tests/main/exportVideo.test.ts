@@ -752,6 +752,27 @@ describe('runExport', () => {
     ])
   })
 
+  it('keeps two sources with the same filename apart', async () => {
+    const jan = source(join('jan', 'Recording.mp4'))
+    const feb = source(join('feb', 'Recording.mp4'))
+    const run = start(job([clip(jan, 1, 2), clip(feb, 3, 4)], output()))
+    expect(await run.result).toMatchObject({ status: 'success' })
+
+    expect(calls.map((c) => c.command)).toEqual([
+      'ffprobe',
+      'ffprobe',
+      'ffmpeg',
+      'ffmpeg',
+      'ffmpeg'
+    ])
+    expect(calls[0].args.at(-1)).toBe(jan)
+    expect(calls[1].args.at(-1)).toBe(feb)
+    expect(calls[2].args).toContain(jan)
+    expect(calls[2].args).not.toContain(feb)
+    expect(calls[3].args).toContain(feb)
+    expect(calls[3].args).not.toContain(jan)
+  })
+
   it('writes the cuts to the list in clip order', async () => {
     const a = source('a.mp4')
     let list = ''

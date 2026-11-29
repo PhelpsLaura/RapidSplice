@@ -76,6 +76,17 @@ describe('idle', () => {
     expect(bar.querySelector('strong')).toHaveTextContent('3 clips')
   })
 
+  // Records a known limitation (subtask 9, Open question 2): two sources with
+  // the same filename in different folders read as one. The backlog fix for
+  // telling them apart changes this test on purpose.
+  it('shows a shared filename once in idle', () => {
+    const jan = makeClip('jan', 'Jan/Recording.mp4', 0, 10)
+    const feb = makeClip('feb', 'Feb/Recording.mp4', 0, 20)
+    const bar = renderBar({ status: 'idle' }, [jan, feb])
+    expect(bar.querySelector('.export-info')).toHaveTextContent('2 clips · 30s · Recording.mp4')
+    expect(bar.querySelector('.export-info')?.textContent).not.toMatch(/,/)
+  })
+
   it('reads the live clips', () => {
     renderBar({ status: 'idle' }, [B])
     expect(screen.getByText(/b-roll\.mp4/)).toBeInTheDocument()

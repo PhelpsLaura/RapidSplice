@@ -549,6 +549,39 @@ describe('App', () => {
       expect(bar()).toHaveTextContent('2 clips · 25s · first.mp4')
     })
 
+    it('exports clips from two files in the order they were added', async () => {
+      await renderReady()
+      await openFromModal(FIRST, 120)
+      addClipAt(10, 20)
+      await openFromToolbar(SECOND, 60)
+      addClipAt(5, 15)
+      const sources = (): AbsolutePath[] =>
+        exportVideo.mock.lastCall![0].clips.map((clip) => clip.sourceFile)
+
+      saveFile.mockResolvedValueOnce(OUT)
+      exportVideo.mockResolvedValueOnce({ status: 'success', outputPath: OUT })
+      fireEvent.click(barButton('Export'))
+      await settle()
+      expect(saveFile).toHaveBeenCalledExactlyOnceWith(FIRST)
+      expect(exportVideo).toHaveBeenCalledTimes(1)
+      const [job] = exportVideo.mock.lastCall!
+      expect(job.outputPath).toBe(OUT)
+      expect(job.clips).toMatchObject([
+        { sourceFile: FIRST, startTime: 10, endTime: 20 },
+        { sourceFile: SECOND, startTime: 5, endTime: 15 }
+      ])
+
+      fireEvent.click(barButton('Dismiss'))
+      fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Move clip left' }))
+      saveFile.mockResolvedValueOnce(OUT)
+      exportVideo.mockResolvedValueOnce({ status: 'success', outputPath: OUT })
+      fireEvent.click(barButton('Export'))
+      await settle()
+      expect(saveFile).toHaveBeenLastCalledWith(SECOND)
+      expect(exportVideo).toHaveBeenCalledTimes(2)
+      expect(sources()).toEqual([SECOND, FIRST])
+    })
+
     it('shows Cancelling… after Cancel, then idle when main confirms', async () => {
       await readyWithClips()
       const result = deferred<ExportResult>()
