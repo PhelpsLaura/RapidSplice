@@ -200,7 +200,7 @@ describe('clips', () => {
     const { clips, player } = useStore.getState()
     expect(clips).toHaveLength(1)
     expect(clips[0]).toMatchObject({ sourceFile: first, startTime: 30, endTime: 60 })
-    expect(clips[0].id).not.toBe('')
+    expect(clips[0]!.id).not.toBe('')
     expect(player).toMatchObject({ inPoint: 30, outPoint: 60 })
   })
 
@@ -249,7 +249,7 @@ describe('clips', () => {
     useStore.getState().addClip()
     useStore.getState().addClip()
     const [a, b] = useStore.getState().clips
-    expect(a.id).not.toBe(b.id)
+    expect(a!.id).not.toBe(b!.id)
   })
 
   it("keeps each clip's own source file across opens", () => {
@@ -327,7 +327,7 @@ describe('thumbnails', () => {
     useStore.getState().setOutPoint(outPoint)
     useStore.getState().addClip()
     const { clips } = useStore.getState()
-    return clips[clips.length - 1].id
+    return clips[clips.length - 1]!.id
   }
 
   beforeEach(() => {
@@ -350,7 +350,7 @@ describe('thumbnails', () => {
     const id = addClipAt(30, 60)
     await flush()
     expect(useStore.getState().thumbnails[id]).toEqual({ status: 'ready', url: 'blob:test-1' })
-    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob
     expect(blob.type).toBe('image/jpeg')
     // jsdom's Blob has no arrayBuffer()
     const bytes = await new Promise<ArrayBuffer>((resolve) => {
@@ -488,12 +488,12 @@ describe('thumbnails', () => {
     const order = (): ClipId[] => useStore.getState().clips.map((c) => c.id)
 
     it('swaps a clip with its left neighbour', () => {
-      useStore.getState().moveClip(ids[1], -1)
+      useStore.getState().moveClip(ids[1]!, -1)
       expect(order()).toEqual([ids[1], ids[0], ids[2]])
     })
 
     it('swaps a clip with its right neighbour', () => {
-      useStore.getState().moveClip(ids[1], 1)
+      useStore.getState().moveClip(ids[1]!, 1)
       expect(order()).toEqual([ids[0], ids[2], ids[1]])
     })
 
@@ -502,7 +502,7 @@ describe('thumbnails', () => {
       ['the last clip right', 2, 1]
     ])('changes nothing moving %s', (_, index, direction) => {
       const before = useStore.getState().clips
-      useStore.getState().moveClip(ids[index], direction)
+      useStore.getState().moveClip(ids[index]!, direction)
       expect(useStore.getState().clips).toBe(before)
     })
 
@@ -514,7 +514,7 @@ describe('thumbnails', () => {
 
     it('leaves thumbnails alone', () => {
       const before = useStore.getState().thumbnails
-      useStore.getState().moveClip(ids[0], 1)
+      useStore.getState().moveClip(ids[0]!, 1)
       expect(useStore.getState().thumbnails).toBe(before)
     })
   })

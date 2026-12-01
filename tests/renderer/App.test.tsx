@@ -420,14 +420,14 @@ describe('App', () => {
     expect(cards()).toHaveLength(0)
 
     addClipAt(12, 50)
-    expect(getThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0].id, FIRST, 12)
+    expect(getThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0]!.id, FIRST, 12)
     expect(cards()).toHaveLength(1)
-    expect(within(cards()[0]).getByText('loading…')).toBeInTheDocument()
+    expect(within(cards()[0]!).getByText('loading…')).toBeInTheDocument()
     expect(document.querySelector('.sequence-count')).toHaveTextContent('1 clip · 38s total')
 
     thumbnail.resolve(JPEG)
     await settle()
-    expect(within(cards()[0]).getByRole('img', { name: 'Frame at 00:00:12' })).toHaveAttribute(
+    expect(within(cards()[0]!).getByRole('img', { name: 'Frame at 00:00:12' })).toHaveAttribute(
       'src',
       'blob:test-1'
     )
@@ -443,16 +443,16 @@ describe('App', () => {
       cards().map((card) => card.querySelector('.clip-duration')?.textContent ?? '')
     expect(durations()).toEqual(['10s', '15s'])
 
-    fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Move clip right' }))
+    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Move clip right' }))
     expect(durations()).toEqual(['15s', '10s'])
 
-    const deleted = useStore.getState().clips[0].id
-    fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Delete clip' }))
+    const deleted = useStore.getState().clips[0]!.id
+    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Delete clip' }))
     expect(durations()).toEqual(['10s'])
     // Its thumbnail was still loading
     expect(cancelThumbnail).toHaveBeenCalledWith(deleted)
     expect(useStore.getState().clips).toHaveLength(1)
-    expect(Object.keys(useStore.getState().thumbnails)).toEqual([useStore.getState().clips[0].id])
+    expect(Object.keys(useStore.getState().thumbnails)).toEqual([useStore.getState().clips[0]!.id])
   })
 
   it('keeps each card on its own file across opens', async () => {
@@ -572,7 +572,7 @@ describe('App', () => {
       ])
 
       fireEvent.click(barButton('Dismiss'))
-      fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Move clip left' }))
+      fireEvent.click(within(cards()[1]!).getByRole('button', { name: 'Move clip left' }))
       saveFile.mockResolvedValueOnce(OUT)
       exportVideo.mockResolvedValueOnce({ status: 'success', outputPath: OUT })
       fireEvent.click(barButton('Export'))

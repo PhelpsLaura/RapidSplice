@@ -49,16 +49,16 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
           <StatusCheckRow name="ffmpeg" found={result.ffmpeg.found} />
           <StatusCheckRow name="ffprobe" found={result.ffprobe} />
         </div>
-        {install ? (
+        {install === null ? (
+          <p>Download ffmpeg for your system from ffmpeg.org/download.</p>
+        ) : (
           <div className="install-box">
             <span className="install-label">Install on {install.label}</span>
             <span className="install-cmd">{install.command}</span>
             <span className="install-note">
-              {install.note ? `${install.note} ` : ''}Other options: ffmpeg.org/download
+              {install.note === null ? '' : `${install.note} `}Other options: ffmpeg.org/download
             </span>
           </div>
-        ) : (
-          <p>Download ffmpeg for your system from ffmpeg.org/download.</p>
         )}
         <p>
           If “Check again” still fails after installing, quit the app and start it again from a new

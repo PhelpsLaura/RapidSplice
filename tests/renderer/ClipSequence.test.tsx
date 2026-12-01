@@ -108,18 +108,18 @@ describe('ClipSequence', () => {
   it('disables ← on the first card and → on the last', () => {
     renderSequence([A, B, C])
     const [first, , last] = cards()
-    expect(within(first).getByRole('button', { name: 'Move clip left' })).toBeDisabled()
-    expect(within(last).getByRole('button', { name: 'Move clip right' })).toBeDisabled()
+    expect(within(first!).getByRole('button', { name: 'Move clip left' })).toBeDisabled()
+    expect(within(last!).getByRole('button', { name: 'Move clip right' })).toBeDisabled()
   })
 
   it('passes the id and direction of the button clicked', () => {
     const { onMove, onRemove } = renderSequence([A, B, C])
     const middle = cards()[1]
-    fireEvent.click(within(middle).getByRole('button', { name: 'Move clip left' }))
+    fireEvent.click(within(middle!).getByRole('button', { name: 'Move clip left' }))
     expect(onMove).toHaveBeenLastCalledWith('b', -1)
-    fireEvent.click(within(middle).getByRole('button', { name: 'Move clip right' }))
+    fireEvent.click(within(middle!).getByRole('button', { name: 'Move clip right' }))
     expect(onMove).toHaveBeenLastCalledWith('b', 1)
-    fireEvent.click(within(cards()[2]).getByRole('button', { name: 'Delete clip' }))
+    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'Delete clip' }))
     expect(onRemove).toHaveBeenCalledWith('c')
   })
 
@@ -134,7 +134,7 @@ describe('ClipSequence', () => {
       setThumbnails({ a: { status: 'ready', url: 'blob:test-a' }, b: { status: 'failed' } })
     )
     const [first, second] = cards()
-    expect(within(first).getByRole('img')).toHaveAttribute('src', 'blob:test-a')
+    expect(within(first!).getByRole('img')).toHaveAttribute('src', 'blob:test-a')
     expect(second).toHaveTextContent('no thumb')
   })
 

@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { assertNever } from '../../shared/assertNever'
 import { clipDuration } from '../../shared/clips'
 import type { Clip, ClipId } from '../../shared/types'
 import { fileName } from './fileName'
@@ -82,6 +83,8 @@ function ClipThumb({
           <img src={thumbnail.url} alt={`Frame at ${formatClockTime(startTime)}`} />
         </div>
       )
+    default:
+      return assertNever(thumbnail)
   }
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AbsolutePath } from '../../src/shared/types'
+import type { AbsolutePath, ClipId } from '../../src/shared/types'
 import {
   CHECK_TIMEOUT_MS,
   THUMBNAIL_TIMEOUT_MS,
@@ -192,7 +192,7 @@ describe('extractThumbnail', () => {
     mockOutcome(jpegExit(0, JPEG))
     const { signal } = new AbortController()
     await extractThumbnail(VIDEO, 1, signal)
-    expect(vi.mocked(runProcess).mock.calls[0][2]).toEqual({
+    expect(vi.mocked(runProcess).mock.calls[0]![2]).toEqual({
       timeoutMs: THUMBNAIL_TIMEOUT_MS,
       signal
     })
@@ -201,7 +201,7 @@ describe('extractThumbnail', () => {
   it('writes a tiny time in fixed decimals, never in exponent form', async () => {
     mockOutcome(jpegExit(0, JPEG))
     await extractThumbnail(VIDEO, 1e-7)
-    const args = vi.mocked(runProcess).mock.calls[0][1]
+    const args = vi.mocked(runProcess).mock.calls[0]![1]
     expect(args[args.indexOf('-ss') + 1]).toBe('0.000000')
   })
 
@@ -356,48 +356,50 @@ describe('requestThumbnail', () => {
 
   it('extracts the frame', async () => {
     vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
-    expect(Buffer.from((await requestThumbnail(1, 'a', VIDEO, 1))!)).toEqual(Buffer.from('jpeg'))
+    expect(Buffer.from((await requestThumbnail(1, 'a' as ClipId, VIDEO, 1))!)).toEqual(
+      Buffer.from('jpeg')
+    )
   })
 
   it("cancelThumbnail kills a running request's ffmpeg, which frees its slot", async () => {
-    const a = requestThumbnail(1, 'a', VIDEO, 1)
-    void requestThumbnail(1, 'b', VIDEO, 2)
-    void requestThumbnail(1, 'c', VIDEO, 3)
+    const a = requestThumbnail(1, 'a' as ClipId, VIDEO, 1)
+    void requestThumbnail(1, 'b' as ClipId, VIDEO, 2)
+    void requestThumbnail(1, 'c' as ClipId, VIDEO, 3)
     await flush()
     expect(times()).toEqual(['1.000000', '2.000000'])
 
-    cancelThumbnail(1, 'a')
+    cancelThumbnail(1, 'a' as ClipId)
     expect(await a).toBeNull()
     await flush()
     expect(times()).toEqual(['1.000000', '2.000000', '3.000000'])
   })
 
   it('cancelThumbnail takes a queued request out without starting ffmpeg', async () => {
-    void requestThumbnail(1, 'a', VIDEO, 1)
-    void requestThumbnail(1, 'b', VIDEO, 2)
-    const c = requestThumbnail(1, 'c', VIDEO, 3)
-    void requestThumbnail(1, 'd', VIDEO, 4)
+    void requestThumbnail(1, 'a' as ClipId, VIDEO, 1)
+    void requestThumbnail(1, 'b' as ClipId, VIDEO, 2)
+    const c = requestThumbnail(1, 'c' as ClipId, VIDEO, 3)
+    void requestThumbnail(1, 'd' as ClipId, VIDEO, 4)
     await flush()
 
-    cancelThumbnail(1, 'c')
+    cancelThumbnail(1, 'c' as ClipId)
     expect(await c).toBeNull()
-    cancelThumbnail(1, 'a')
+    cancelThumbnail(1, 'a' as ClipId)
     await flush()
     expect(times()).toEqual(['1.000000', '2.000000', '4.000000'])
   })
 
   it("cancelThumbnail only stops that window's request for that clip", async () => {
     vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
-    const sameClipOtherWindow = requestThumbnail(2, 'a', VIDEO, 1)
-    const otherClip = requestThumbnail(1, 'b', VIDEO, 2)
-    cancelThumbnail(1, 'a')
+    const sameClipOtherWindow = requestThumbnail(2, 'a' as ClipId, VIDEO, 1)
+    const otherClip = requestThumbnail(1, 'b' as ClipId, VIDEO, 2)
+    cancelThumbnail(1, 'a' as ClipId)
     expect(await sameClipOtherWindow).not.toBeNull()
     expect(await otherClip).not.toBeNull()
   })
 
   it("cancelWindowThumbnails stops all of one window's requests, running and queued", async () => {
-    const one = [1, 2, 3].map((t) => requestThumbnail(1, `c${t}`, VIDEO, t))
-    const two = requestThumbnail(2, 'c9', VIDEO, 9)
+    const one = [1, 2, 3].map((t) => requestThumbnail(1, `c${t}` as ClipId, VIDEO, t))
+    const two = requestThumbnail(2, 'c9' as ClipId, VIDEO, 9)
     await flush()
 
     cancelWindowThumbnails(1)
@@ -410,20 +412,20 @@ describe('requestThumbnail', () => {
   })
 
   it('a second request for the same clip cancels the first', async () => {
-    const first = requestThumbnail(1, 'a', VIDEO, 1)
-    const second = requestThumbnail(1, 'a', VIDEO, 2)
+    const first = requestThumbnail(1, 'a' as ClipId, VIDEO, 1)
+    const second = requestThumbnail(1, 'a' as ClipId, VIDEO, 2)
     expect(await first).toBeNull()
     // The first's cleanup doesn't remove the second, so it can still be cancelled
     await flush()
-    cancelThumbnail(1, 'a')
+    cancelThumbnail(1, 'a' as ClipId)
     expect(await second).toBeNull()
   })
 
   it('cancelling an unknown or finished request does nothing', async () => {
     vi.mocked(runProcess).mockReturnValue(running(exited(0, 'jpeg')))
-    await requestThumbnail(1, 'a', VIDEO, 1)
-    expect(() => cancelThumbnail(1, 'a')).not.toThrow()
-    expect(() => cancelThumbnail(3, 'zzz')).not.toThrow()
+    await requestThumbnail(1, 'a' as ClipId, VIDEO, 1)
+    expect(() => cancelThumbnail(1, 'a' as ClipId)).not.toThrow()
+    expect(() => cancelThumbnail(3, 'zzz' as ClipId)).not.toThrow()
     expect(() => cancelWindowThumbnails(3)).not.toThrow()
   })
 })

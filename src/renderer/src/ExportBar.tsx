@@ -1,3 +1,4 @@
+import { assertNever } from '../../shared/assertNever'
 import type { Clip, ExportProgress, NonEmpty } from '../../shared/types'
 import { clipCountLabel, totalDuration } from './clipSummary'
 import { fileName } from './fileName'
@@ -18,9 +19,14 @@ function sourceNames(clips: Clip[]): string {
 }
 
 function showInLabel(platform: NodeJS.Platform): string {
-  if (platform === 'darwin') return 'Show in Finder'
-  if (platform === 'win32') return 'Show in Explorer'
-  return 'Show in Folder'
+  switch (platform) {
+    case 'darwin':
+      return 'Show in Finder'
+    case 'win32':
+      return 'Show in Explorer'
+    default:
+      return 'Show in Folder'
+  }
 }
 
 // The running step, from the export's snapshot rather than the live clips
@@ -36,16 +42,20 @@ function Step({
     case 'probing':
       return <>Checking source formats</>
     case 'trimming': {
-      const clip = clips[progress.clipIndex] as Clip | undefined
+      const clip = clips[progress.clipIndex]
       return (
         <>
           Cutting clip {progress.clipIndex + 1} of {clips.length}
-          {clip && <span className="export-step-file"> ({fileName(clip.sourceFile)})</span>}
+          {clip !== undefined && (
+            <span className="export-step-file"> ({fileName(clip.sourceFile)})</span>
+          )}
         </>
       )
     }
     case 'concatenating':
       return <>Joining {clips.length} clips</>
+    default:
+      return assertNever(progress)
   }
 }
 
@@ -166,6 +176,9 @@ function ExportBar({ clips, platform }: Props): React.JSX.Element {
           {exportButton(true)}
         </div>
       )
+
+    default:
+      return assertNever(state)
   }
 }
 

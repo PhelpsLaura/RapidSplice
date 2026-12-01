@@ -1,5 +1,6 @@
 // A clip's id. Branded so it can't be mixed up with other strings, like a
-// file path; create one with `nanoid() as ClipId`.
+// file path. Created with `newClipId` in the renderer, and `parseClipId` for
+// ids main receives.
 export type ClipId = string & { readonly __brand: 'ClipId' }
 
 // An absolute file path, created with `toAbsolutePath` in `src/main/paths.ts`.
@@ -29,6 +30,14 @@ export interface FfmpegCheckResult {
 // An array with at least one element
 export type NonEmpty<T> = [T, ...T[]]
 
+// A copy of `items` as a NonEmpty, or null when it's empty
+export function nonEmpty<T>(items: T[]): NonEmpty<T> | null {
+  if (items.length === 0) return null
+  // The length check is what makes the cast hold; the type checker can't
+  // connect the two
+  return [...items] as NonEmpty<T>
+}
+
 export interface ExportJob {
   clips: NonEmpty<Clip> // snapshot at time of export; order = export order
   outputPath: AbsolutePath // chosen in the save dialog
@@ -48,7 +57,7 @@ export type ExportError = {
   status: 'error'
   reason: string
   detail: string | null
-  tempDir: AbsolutePath | null
+  tempDir: string | null
 }
 
 export type ExportResult =

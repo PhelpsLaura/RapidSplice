@@ -1,7 +1,7 @@
 export interface InstallInstructions {
   label: string // "Install on <label>"
   command: string
-  note?: string
+  note: string | null
 }
 
 // How to install ffmpeg on each platform, or null where there are no
@@ -17,7 +17,7 @@ export function installInstructions(platform: NodeJS.Platform): InstallInstructi
     case 'win32':
       // An exact package id: a plain `winget install ffmpeg` is a search, and
       // stops with "multiple packages found" when it matches more than one
-      return { label: 'Windows', command: 'winget install --id Gyan.FFmpeg -e' }
+      return { label: 'Windows', command: 'winget install --id Gyan.FFmpeg -e', note: null }
     case 'linux':
       // apt covers the most common distros; the note covers the next two
       return {

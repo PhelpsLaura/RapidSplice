@@ -89,7 +89,7 @@ describe('preload', () => {
     getApi().onExportProgress(cb)
 
     expect(ipcRenderer.on).toHaveBeenCalledTimes(1)
-    const [channel, listener] = ipcRenderer.on.mock.calls[0]
+    const [channel, listener] = ipcRenderer.on.mock.calls[0]!
     expect(channel).toBe(IPC.exportProgress)
 
     const progress: ExportProgress = { phase: 'trimming', clipIndex: 1 }
@@ -101,7 +101,7 @@ describe('preload', () => {
 
   it('unsubscribe removes the same listener it registered', () => {
     const unsubscribe = getApi().onExportProgress(vi.fn())
-    const listener = ipcRenderer.on.mock.calls[0][1]
+    const listener = ipcRenderer.on.mock.calls[0]![1]
 
     unsubscribe()
 

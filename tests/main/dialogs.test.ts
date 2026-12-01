@@ -52,7 +52,7 @@ describe('showOpenVideoDialog', () => {
     chosen([], true)
     const window = {} as BrowserWindow
     await showOpenVideoDialog(window)
-    expect(vi.mocked(dialog.showOpenDialog).mock.calls[0][0]).toBe(window)
+    expect(vi.mocked(dialog.showOpenDialog).mock.calls[0]![0]).toBe(window)
   })
 
   it('returns null when cancelled', async () => {
@@ -131,7 +131,7 @@ describe('showSaveVideoDialog', () => {
     saved('', true)
     const window = {} as BrowserWindow
     await showSaveVideoDialog(window, SOURCE)
-    expect(vi.mocked(dialog.showSaveDialog).mock.calls[0][0]).toBe(window)
+    expect(vi.mocked(dialog.showSaveDialog).mock.calls[0]![0]).toBe(window)
   })
 
   it('returns the chosen path normalized and allows it as an output', async () => {

@@ -1,4 +1,4 @@
-import type { AbsolutePath, FfmpegCheckResult, JpegBytes } from '../shared/types'
+import type { AbsolutePath, ClipId, FfmpegCheckResult, JpegBytes } from '../shared/types'
 import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
 import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
@@ -40,9 +40,9 @@ export async function checkFfmpeg(): Promise<FfmpegCheckResult> {
 // `9.0.2` for a release build, `N-118000-g1234abcd` for a git build.
 // ffmpeg ran, so an unrecognized line still means found, with version 'unknown'.
 export function parseFfmpegVersion(stdout: string): string {
-  const firstLine = stdout.split(/\r?\n/, 1)[0]
+  const firstLine = stdout.split(/\r?\n/, 1)[0] ?? ''
   const match = /^ffmpeg version (\S+)/.exec(firstLine)
-  return match ? match[1] : 'unknown'
+  return match?.[1] ?? 'unknown'
 }
 
 // A time in seconds as an ffmpeg argument. String() would write tiny times as
@@ -101,15 +101,16 @@ export async function extractThumbnail(
 
 // A clip id sent by the renderer, or null unless it looks like one. Only used
 // as a key for thumbnail requests, so the check just keeps it short and plain.
-export function parseClipId(value: unknown): string | null {
-  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null
+// Main's only way to make a ClipId.
+export function parseClipId(value: unknown): ClipId | null {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? (value as ClipId) : null
 }
 
 // The allow list limits the renderer to frames of files the user opened this
 // session.
 export function parseThumbnailArgs(
   args: unknown[]
-): { clipId: string; sourceFile: AbsolutePath; time: number } | null {
+): { clipId: ClipId; sourceFile: AbsolutePath; time: number } | null {
   if (args.length !== 3) return null
   const [id, path, time] = args
   const clipId = parseClipId(id)
@@ -141,13 +142,13 @@ export async function queueThumbnail(
 // Thumbnail requests not yet settled (queued or running), by the id of the
 // window that sent them and then by clip id, so a deleted clip or a reloaded
 // or closed window can stop its own requests
-const thumbnailRequests = new Map<number, Map<string, AbortController>>()
+const thumbnailRequests = new Map<number, Map<ClipId, AbortController>>()
 
 // queueThumbnail for a clip in a window, cancellable with cancelThumbnail and
 // cancelWindowThumbnails. A second request for the same clip cancels the first.
 export async function requestThumbnail(
   windowId: number,
-  clipId: string,
+  clipId: ClipId,
   sourceFile: AbsolutePath,
   time: number
 ): Promise<JpegBytes | null> {
@@ -171,7 +172,7 @@ export async function requestThumbnail(
 }
 
 // Stops the clip's request; it resolves null
-export function cancelThumbnail(windowId: number, clipId: string): void {
+export function cancelThumbnail(windowId: number, clipId: ClipId): void {
   thumbnailRequests.get(windowId)?.get(clipId)?.abort()
 }
 

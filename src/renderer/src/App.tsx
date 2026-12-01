@@ -43,7 +43,7 @@ function App(): React.JSX.Element {
           shortcuts off. */}
       <div className="app-content" inert={ffmpegMissing || showOpenModal}>
         <Toolbar
-          fileName={player ? fileName(player.sourceFile) : null}
+          fileName={player === null ? null : fileName(player.sourceFile)}
           error={error}
           onOpen={() => void open()}
         />
@@ -52,7 +52,7 @@ function App(): React.JSX.Element {
           sourceFile={player?.sourceFile ?? null}
           duration={player?.duration ?? 0}
           shortcutsEnabled={shortcutsEnabled}
-          marks={player ? { inPoint: player.inPoint, outPoint: player.outPoint } : null}
+          marks={player === null ? null : { inPoint: player.inPoint, outPoint: player.outPoint }}
           onSetIn={setInPoint}
           onSetOut={setOutPoint}
           onSwap={swapMarks}

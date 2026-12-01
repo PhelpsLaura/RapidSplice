@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { BrowserWindow, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type {
   AbsolutePath,
+  ClipId,
   ExportJob,
   ExportProgress,
   ExportResult,
@@ -196,7 +197,11 @@ describe('getThumbnail handler', () => {
   it("requests the parsed thumbnail for the sender's window and returns the result", async () => {
     const sourceFile = '/videos/clip.mp4' as AbsolutePath
     const bytes = new Uint8Array([0xff, 0xd8]) as JpegBytes
-    vi.mocked(parseThumbnailArgs).mockReturnValue({ clipId: 'clip-1', sourceFile, time: 3 })
+    vi.mocked(parseThumbnailArgs).mockReturnValue({
+      clipId: 'clip-1' as ClipId,
+      sourceFile,
+      time: 3
+    })
     vi.mocked(requestThumbnail).mockResolvedValue(bytes)
 
     expect(await invoke(IPC.getThumbnail, 'clip-1', '/videos/clip.mp4', 3)).toBe(bytes)
@@ -206,7 +211,7 @@ describe('getThumbnail handler', () => {
 
 describe('cancelThumbnail handler', () => {
   it("cancels the clip's request for the sender's window", async () => {
-    vi.mocked(parseClipId).mockReturnValue('clip-1')
+    vi.mocked(parseClipId).mockReturnValue('clip-1' as ClipId)
 
     expect(await invoke(IPC.cancelThumbnail, 'clip-1')).toBeUndefined()
     expect(parseClipId).toHaveBeenCalledWith('clip-1')
@@ -218,7 +223,7 @@ describe('cancelThumbnail handler', () => {
     ['two arguments', ['clip-1', 'clip-2']]
   ])('cancels nothing with %s', async (_name, args) => {
     // The parser would accept the id, so only the argument count stops it
-    vi.mocked(parseClipId).mockReturnValue('clip-1')
+    vi.mocked(parseClipId).mockReturnValue('clip-1' as ClipId)
 
     expect(await invoke(IPC.cancelThumbnail, ...args)).toBeUndefined()
     expect(cancelThumbnail).not.toHaveBeenCalled()

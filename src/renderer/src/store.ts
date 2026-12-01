@@ -1,16 +1,18 @@
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
-import type {
-  AbsolutePath,
-  Clip,
-  ClipId,
-  ExportError,
-  ExportProgress,
-  ExportResult,
-  FfmpegCheckResult,
-  JpegBytes,
-  NonEmpty
+import {
+  nonEmpty,
+  type AbsolutePath,
+  type Clip,
+  type ClipId,
+  type ExportError,
+  type ExportProgress,
+  type ExportResult,
+  type FfmpegCheckResult,
+  type JpegBytes,
+  type NonEmpty
 } from '../../shared/types'
+import { assertNever } from '../../shared/assertNever'
 import { errorMessage } from '../../shared/errors'
 import { canAddClip, canSwap } from './marks'
 
@@ -80,6 +82,12 @@ interface Actions {
   cancelExport: () => void
   dismissExport: () => void
   showExportInFolder: () => void
+}
+
+// The renderer's only way to make a ClipId. nanoid's 21 URL-safe characters
+// pass `parseClipId`.
+function newClipId(): ClipId {
+  return nanoid() as ClipId
 }
 
 export const useStore = create<EditorState & Actions>()((set, get) => {
@@ -170,6 +178,8 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
           }
         })
         return
+      default:
+        return assertNever(result)
     }
   }
 
@@ -214,26 +224,26 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
 
     setInPoint: (time) => {
       const { player } = get()
-      if (player) set({ player: { ...player, inPoint: time } })
+      if (player !== null) set({ player: { ...player, inPoint: time } })
     },
 
     setOutPoint: (time) => {
       const { player } = get()
-      if (player) set({ player: { ...player, outPoint: time } })
+      if (player !== null) set({ player: { ...player, outPoint: time } })
     },
 
     swapMarks: () => {
       const { player } = get()
-      if (player && canSwap(player.inPoint, player.outPoint, player.duration)) {
+      if (player !== null && canSwap(player.inPoint, player.outPoint, player.duration)) {
         set({ player: { ...player, inPoint: player.outPoint, outPoint: player.inPoint } })
       }
     },
 
     addClip: () => {
       const { player, clips, thumbnails } = get()
-      if (!player || !canAddClip(player.inPoint, player.outPoint, player.duration)) return
+      if (player === null || !canAddClip(player.inPoint, player.outPoint, player.duration)) return
       const clip: Clip = {
-        id: nanoid() as ClipId,
+        id: newClipId(),
         sourceFile: player.sourceFile,
         startTime: player.inPoint,
         endTime: player.outPoint
@@ -250,10 +260,12 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       const { clips } = get()
       const from = clips.findIndex((c) => c.id === id)
       const to = from + direction
-      if (from === -1 || to < 0 || to >= clips.length) return
+      const moving = clips[from]
+      const neighbour = clips[to]
+      if (moving === undefined || neighbour === undefined) return
       const next = [...clips]
-      next[from] = clips[to]
-      next[to] = clips[from]
+      next[from] = neighbour
+      next[to] = moving
       set({ clips: next, export: exportAfterClipChange() })
     },
 
@@ -276,14 +288,13 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     startExport: async () => {
       const { clips, export: current } = get()
       if (current.status === 'running' || current.status === 'cancelling') return
-      if (saveDialogOpen || clips.length === 0) return
-      const [first, ...rest] = clips
-      const snapshot: NonEmpty<Clip> = [first, ...rest]
+      const snapshot = nonEmpty(clips)
+      if (saveDialogOpen || snapshot === null) return
 
       let outputPath: AbsolutePath | null
       saveDialogOpen = true
       try {
-        outputPath = await window.api.saveFile(first.sourceFile)
+        outputPath = await window.api.saveFile(snapshot[0].sourceFile)
       } catch (e) {
         lostContact(e)
         return

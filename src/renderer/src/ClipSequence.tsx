@@ -48,8 +48,8 @@ function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
           <ClipCard
             key={clip.id}
             clip={clip}
-            // The store adds an entry with every clip, so this is never
-            // missing; the Record type just can't say so
+            // The store adds an entry with every clip; `LOADING` covers the
+            // type, which allows a missing key
             thumbnail={thumbnails[clip.id] ?? LOADING}
             isFirst={i === 0}
             isLast={i === clips.length - 1}

@@ -137,7 +137,7 @@ let script: Script
 // argument) and exits 0
 const defaultScript: Script = async (command, args) => {
   if (command === 'ffprobe') return exited(0, PROBE_JSON)
-  await writeFile(args[args.length - 1], `${command} output`)
+  await writeFile(args[args.length - 1]!, `${command} output`)
   return exited(0)
 }
 
@@ -588,14 +588,14 @@ describe('compareFormats', () => {
     ['Resolution', (f: SourceFormat) => (f.video.resolution = '1280×720'), '1920×1080', '1280×720'],
     ['Pixel format', (f: SourceFormat) => (f.video.pixelFormat = 'yuv422p'), 'yuv420p', 'yuv422p'],
     ['Frame rate', (f: SourceFormat) => (f.video.frameRate = '30000/1001'), '30 fps', '29.97 fps'],
-    ['Audio 1 codec', (f: SourceFormat) => (f.audio[0].codec = 'opus'), 'aac', 'opus'],
+    ['Audio 1 codec', (f: SourceFormat) => (f.audio[0]!.codec = 'opus'), 'aac', 'opus'],
     [
       'Audio 2 sample rate',
-      (f: SourceFormat) => (f.audio[1].sampleRate = '44100'),
+      (f: SourceFormat) => (f.audio[1]!.sampleRate = '44100'),
       '48000',
       '44100'
     ],
-    ['Audio 2 channels', (f: SourceFormat) => (f.audio[1].channels = '2'), '1', '2']
+    ['Audio 2 channels', (f: SourceFormat) => (f.audio[1]!.channels = '2'), '1', '2']
   ])('gives a %s block', (label, change, aValue, bValue) => {
     const detail = compare(format(), format(change))
     const pad = ' '.repeat(label.length + 3)
@@ -617,7 +617,7 @@ describe('compareFormats', () => {
   it('pads every block to the longest label', () => {
     const b = format((f) => {
       f.video.codec = 'hevc'
-      f.audio[0].sampleRate = '44100'
+      f.audio[0]!.sampleRate = '44100'
     })
     expect(compare(format(), b)?.split('\n')).toEqual([
       'Video codec           recording-2026-11-20.mp4  h264',
@@ -739,19 +739,19 @@ describe('runExport', () => {
       'ffmpeg',
       'ffmpeg'
     ])
-    expect(calls[0].args.at(-1)).toBe(a)
-    expect(calls[1].args.at(-1)).toBe(b)
-    expect(calls[2].args).toContain(a)
-    expect(calls[3].args).toContain(b)
-    expect(calls[2].args.at(-1)).toMatch(/clip-001\.mp4$/)
-    expect(calls[3].args.at(-1)).toMatch(/clip-002\.mp4$/)
-    expect(calls[4].args.at(-1)).toMatch(/clip-003\.mp4$/)
+    expect(calls[0]!.args.at(-1)).toBe(a)
+    expect(calls[1]!.args.at(-1)).toBe(b)
+    expect(calls[2]!.args).toContain(a)
+    expect(calls[3]!.args).toContain(b)
+    expect(calls[2]!.args.at(-1)).toMatch(/clip-001\.mp4$/)
+    expect(calls[3]!.args.at(-1)).toMatch(/clip-002\.mp4$/)
+    expect(calls[4]!.args.at(-1)).toMatch(/clip-003\.mp4$/)
     // The join reads the list and writes the hidden partial file
-    expect(calls[5].args).toContain('concat')
-    expect(basename(calls[5].args.at(-1)!)).toMatch(
+    expect(calls[5]!.args).toContain('concat')
+    expect(basename(calls[5]!.args.at(-1)!)).toMatch(
       /^\.out\.[0-9a-f]{8}\.rapidsplice-partial\.mp4$/
     )
-    expect(dirname(calls[5].args.at(-1)!)).toBe(root)
+    expect(dirname(calls[5]!.args.at(-1)!)).toBe(root)
 
     expect(run.progress).toEqual([
       { phase: 'probing' },
@@ -775,12 +775,12 @@ describe('runExport', () => {
       'ffmpeg',
       'ffmpeg'
     ])
-    expect(calls[0].args.at(-1)).toBe(jan)
-    expect(calls[1].args.at(-1)).toBe(feb)
-    expect(calls[2].args).toContain(jan)
-    expect(calls[2].args).not.toContain(feb)
-    expect(calls[3].args).toContain(feb)
-    expect(calls[3].args).not.toContain(jan)
+    expect(calls[0]!.args.at(-1)).toBe(jan)
+    expect(calls[1]!.args.at(-1)).toBe(feb)
+    expect(calls[2]!.args).toContain(jan)
+    expect(calls[2]!.args).not.toContain(feb)
+    expect(calls[3]!.args).toContain(feb)
+    expect(calls[3]!.args).not.toContain(jan)
   })
 
   it('writes the cuts to the list in clip order', async () => {
@@ -788,13 +788,13 @@ describe('runExport', () => {
     let list = ''
     script = async (command, args) => {
       if (command === 'ffmpeg' && args.includes('concat')) {
-        list = readFileSync(args[args.indexOf('-i') + 1], 'utf8')
+        list = readFileSync(args[args.indexOf('-i') + 1]!, 'utf8')
       }
       return defaultScript(command, args, undefined)
     }
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3)], output()))
     await run.result
-    expect(list).toBe(`file '${calls[1].args.at(-1)}'\nfile '${calls[2].args.at(-1)}'\n`)
+    expect(list).toBe(`file '${calls[1]!.args.at(-1)}'\nfile '${calls[2]!.args.at(-1)}'\n`)
   })
 
   it('on success renames the partial over the output, deletes the temp folder, and allows Show in Folder', async () => {
@@ -820,7 +820,7 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1)], out))
     expect(await run.result).toEqual({ status: 'success', outputPath: out })
     expect(calls.map((c) => c.command)).toEqual(['ffprobe', 'ffmpeg'])
-    expect(basename(calls[1].args.at(-1)!)).toMatch(/\.rapidsplice-partial\.mp4$/)
+    expect(basename(calls[1]!.args.at(-1)!)).toMatch(/\.rapidsplice-partial\.mp4$/)
     expect(run.progress).toEqual([{ phase: 'probing' }, { phase: 'trimming', clipIndex: 0 }])
     expect(readFileSync(out, 'utf8')).toBe('ffmpeg output')
     expect(existsSync(run.files.tempDir ?? '')).toBe(false)

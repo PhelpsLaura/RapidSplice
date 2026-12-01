@@ -67,7 +67,7 @@ function createWindow(): void {
 
   cancelWorkOnUnload(mainWindow.webContents)
 
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+  if (is.dev && process.env['ELECTRON_RENDERER_URL'] !== undefined) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))

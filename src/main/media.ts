@@ -2,6 +2,7 @@ import { protocol } from 'electron'
 import { createReadStream, promises as fs } from 'fs'
 import { extname } from 'path'
 import { Readable } from 'stream'
+import { assertNever } from '../shared/assertNever'
 import { MEDIA_HOST, MEDIA_SCHEME } from '../shared/media'
 import { isAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
@@ -19,7 +20,7 @@ export type ByteRange =
 export function parseRange(header: string | null, size: number): ByteRange {
   const match = header === null ? null : /^bytes=(\d*)-(\d*)$/.exec(header.trim())
   if (match === null) return { kind: 'whole' }
-  const [, first, last] = match
+  const [, first = '', last = ''] = match
 
   // Suffix range: the last n bytes, or the whole file if it's shorter than n
   if (first === '') {
@@ -100,6 +101,8 @@ export async function handleMediaRequest(request: Request): Promise<Response> {
           },
           range
         )
+      default:
+        return assertNever(range)
     }
   } catch (e) {
     console.error('media:// request failed', request.url, e)
@@ -119,7 +122,7 @@ function withBody(
   headers: Record<string, string>,
   range?: { start: number; end: number }
 ): Response {
-  const file = createReadStream(path, range && { start: range.start, end: range.end })
+  const file = createReadStream(path, range)
   // toWeb's `stream/web` type and the global Response's body type are the same
   // stream at runtime, but @types/node declares them separately
   const body = Readable.toWeb(file) as ReadableStream<Uint8Array>

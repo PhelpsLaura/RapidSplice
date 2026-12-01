@@ -24,9 +24,10 @@ export async function showOpenVideoDialog(
   window: BrowserWindow | null
 ): Promise<AbsolutePath | null> {
   try {
-    const result = window
-      ? await dialog.showOpenDialog(window, OPEN_VIDEO_OPTIONS)
-      : await dialog.showOpenDialog(OPEN_VIDEO_OPTIONS)
+    const result =
+      window === null
+        ? await dialog.showOpenDialog(OPEN_VIDEO_OPTIONS)
+        : await dialog.showOpenDialog(window, OPEN_VIDEO_OPTIONS)
     const chosen = result.filePaths[0]
     if (result.canceled || chosen === undefined) return null
 
@@ -71,9 +72,10 @@ export async function showSaveVideoDialog(
 ): Promise<AbsolutePath | null> {
   try {
     const options = saveVideoDialogOptions(sourceArg)
-    const result = window
-      ? await dialog.showSaveDialog(window, options)
-      : await dialog.showSaveDialog(options)
+    const result =
+      window === null
+        ? await dialog.showSaveDialog(options)
+        : await dialog.showSaveDialog(window, options)
     if (result.canceled || result.filePath === undefined || result.filePath === '') return null
 
     const path = toAbsolutePath(result.filePath)

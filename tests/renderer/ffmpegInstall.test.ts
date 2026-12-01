@@ -13,7 +13,8 @@ describe('installInstructions', () => {
   it('uses winget on Windows', () => {
     expect(installInstructions('win32')).toEqual({
       label: 'Windows',
-      command: 'winget install --id Gyan.FFmpeg -e'
+      command: 'winget install --id Gyan.FFmpeg -e',
+      note: null
     })
   })
 

@@ -4,15 +4,16 @@ import { mkdtemp, realpath, rename, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, dirname, extname, join } from 'path'
 import type { WebContents } from 'electron'
-import type {
-  AbsolutePath,
-  Clip,
-  ClipId,
-  ExportError,
-  ExportJob,
-  ExportProgress,
-  ExportResult
+import {
+  nonEmpty,
+  type AbsolutePath,
+  type Clip,
+  type ExportError,
+  type ExportJob,
+  type ExportProgress,
+  type ExportResult
 } from '../shared/types'
+import { assertNever } from '../shared/assertNever'
 import { clipDuration, isValidRange } from '../shared/clips'
 import { errorMessage } from '../shared/errors'
 import { addExportedFile, isAllowedOutput } from './exportOutputs'
@@ -34,7 +35,7 @@ const UNEXPECTED_REASON = 'Something went wrong during the export.'
 function exportError(
   reason: string,
   detail: string | null = null,
-  tempDir: AbsolutePath | null = null
+  tempDir: string | null = null
 ): ExportError {
   return { status: 'error', reason, detail, tempDir }
 }
@@ -57,8 +58,7 @@ function parseClip(value: unknown): Clip | null {
   if (startTime < 0 || !isValidRange(startTime, endTime)) return null
   const source = toAbsolutePath(sourceFile)
   if (source === null || !isAllowed(source)) return null
-  // parseClipId checked the shape; the brand is ours to give
-  return { id: clipId as ClipId, sourceFile: source, startTime, endTime }
+  return { id: clipId, sourceFile: source, startTime, endTime }
 }
 
 // The output must have been chosen in the save dialog and every clip's source
@@ -78,8 +78,9 @@ export function parseExportJob(args: unknown[]): ExportJob | null {
     if (clip === null) return null
     parsed.push(clip)
   }
-  const [first, ...rest] = parsed
-  return { clips: [first, ...rest], outputPath: output }
+  const nonEmptyClips = nonEmpty(parsed)
+  if (nonEmptyClips === null) return null
+  return { clips: nonEmptyClips, outputPath: output }
 }
 
 // ─── Output-is-a-source guard ─────────────────────────────────────────────
@@ -233,16 +234,16 @@ export function formatFrameRate(rate: string): string {
 interface Property {
   label: string
   value: (format: SourceFormat) => string
-  display?: (value: string) => string
+  display: ((value: string) => string) | null
 }
 
 const VIDEO_PROPERTIES: Property[] = [
-  { label: 'Video codec', value: (f) => f.video.codec },
-  { label: 'Video profile', value: (f) => f.video.profile },
-  { label: 'Resolution', value: (f) => f.video.resolution },
-  { label: 'Pixel format', value: (f) => f.video.pixelFormat },
+  { label: 'Video codec', value: (f) => f.video.codec, display: null },
+  { label: 'Video profile', value: (f) => f.video.profile, display: null },
+  { label: 'Resolution', value: (f) => f.video.resolution, display: null },
+  { label: 'Pixel format', value: (f) => f.video.pixelFormat, display: null },
   { label: 'Frame rate', value: (f) => f.video.frameRate, display: formatFrameRate },
-  { label: 'Audio tracks', value: (f) => String(f.audio.length) }
+  { label: 'Audio tracks', value: (f) => String(f.audio.length), display: null }
 ]
 
 function audioProperties(count: number): Property[] {
@@ -250,9 +251,13 @@ function audioProperties(count: number): Property[] {
   for (let i = 0; i < count; i++) {
     const n = i + 1
     properties.push(
-      { label: `Audio ${n} codec`, value: (f) => f.audio[i].codec },
-      { label: `Audio ${n} sample rate`, value: (f) => f.audio[i].sampleRate },
-      { label: `Audio ${n} channels`, value: (f) => f.audio[i].channels }
+      { label: `Audio ${n} codec`, value: (f) => f.audio[i]?.codec ?? UNKNOWN, display: null },
+      {
+        label: `Audio ${n} sample rate`,
+        value: (f) => f.audio[i]?.sampleRate ?? UNKNOWN,
+        display: null
+      },
+      { label: `Audio ${n} channels`, value: (f) => f.audio[i]?.channels ?? UNKNOWN, display: null }
     )
   }
   return properties
@@ -269,23 +274,24 @@ export function compareFormats(formats: Map<AbsolutePath, SourceFormat>): string
   if (entries.length < 2) return null
 
   const trackCounts = new Set(entries.map(([, f]) => f.audio.length))
+  const [trackCount] = trackCounts
   const properties =
-    trackCounts.size === 1
-      ? [...VIDEO_PROPERTIES, ...audioProperties(entries[0][1].audio.length)]
+    trackCounts.size === 1 && trackCount !== undefined
+      ? [...VIDEO_PROPERTIES, ...audioProperties(trackCount)]
       : VIDEO_PROPERTIES
   const differing = properties.filter((p) => new Set(entries.map(([, f]) => p.value(f))).size > 1)
   if (differing.length === 0) return null
 
-  const names = entries.map(([path]) => basename(path))
+  const rows = entries.map(([path, format]) => ({ name: basename(path), format }))
   const labelWidth = Math.max(...differing.map((p) => p.label.length)) + 3
-  const nameWidth = Math.max(...names.map((n) => n.length)) + 2
+  const nameWidth = Math.max(...rows.map((row) => row.name.length)) + 2
   const lines: string[] = []
   for (const property of differing) {
-    entries.forEach(([, format], i) => {
+    rows.forEach(({ name, format }, i) => {
       const label = i === 0 ? property.label : ''
       const value = property.value(format)
-      const shown = property.display ? property.display(value) : value
-      lines.push(`${label.padEnd(labelWidth)}${names[i].padEnd(nameWidth)}${shown}`)
+      const shown = property.display === null ? value : property.display(value)
+      lines.push(`${label.padEnd(labelWidth)}${name.padEnd(nameWidth)}${shown}`)
     })
   }
   return lines.join('\n')
@@ -362,19 +368,19 @@ export function cutFileName(index: number, ext: string): string {
 
 // A hidden file next to the output, renamed over it only on success.
 // The output's extension stays last, so ffmpeg picks the container from it.
-export function partialPathFor(outputPath: AbsolutePath): AbsolutePath {
+export function partialPathFor(outputPath: AbsolutePath): string {
   const ext = extname(outputPath)
   const name = basename(outputPath, ext)
   const random = randomBytes(4).toString('hex')
-  return join(dirname(outputPath), `.${name}.${random}.rapidsplice-partial${ext}`) as AbsolutePath
+  return join(dirname(outputPath), `.${name}.${random}.rapidsplice-partial${ext}`)
 }
 
 // ─── Outcomes ─────────────────────────────────────────────────────────────
 
 function stderrDetail(stderr: string): string | null {
   const lines = stderr.replace(/\r\n/g, '\n').split('\n')
-  while (lines.length > 0 && lines[0].trim() === '') lines.shift()
-  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
+  while (lines[0]?.trim() === '') lines.shift()
+  while (lines.at(-1)?.trim() === '') lines.pop()
   return lines.length === 0 ? null : lines.join('\n')
 }
 
@@ -396,6 +402,8 @@ function outcomeDetail(program: 'ffmpeg' | 'ffprobe', outcome: ProcessOutcome): 
       return `${program}'s output was too large.`
     case 'cancelled':
       return null
+    default:
+      return assertNever(outcome)
   }
 }
 
@@ -404,8 +412,8 @@ function outcomeDetail(program: 'ffmpeg' | 'ffprobe', outcome: ProcessOutcome): 
 // The files an export has created so far, so the quit path can delete them
 // without waiting for the runner
 export interface ExportFiles {
-  tempDir: AbsolutePath | null
-  partialPath: AbsolutePath | null
+  tempDir: string | null
+  partialPath: string | null
 }
 
 export interface RunExportOptions {
@@ -488,7 +496,7 @@ async function runSteps(
 
   if (signal.aborted) return cancel()
   try {
-    files.tempDir = (await mkdtemp(join(tmpdir(), 'rapidsplice-'))) as AbsolutePath
+    files.tempDir = await mkdtemp(join(tmpdir(), 'rapidsplice-'))
   } catch (e) {
     return exportError("Couldn't create a temporary folder.", errorMessage(e))
   }

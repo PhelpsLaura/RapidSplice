@@ -43,7 +43,7 @@ function Player({
   useEffect(() => {
     if (!playing) return
     let frame = requestAnimationFrame(function tick() {
-      if (videoRef.current) setCurrentTime(videoRef.current.currentTime)
+      if (videoRef.current !== null) setCurrentTime(videoRef.current.currentTime)
       frame = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(frame)
@@ -54,7 +54,7 @@ function Player({
 
   function togglePlayback(): void {
     const video = videoRef.current
-    if (!video) return
+    if (video === null) return
     if (video.paused) play(video)
     else video.pause()
   }
@@ -63,11 +63,11 @@ function Player({
   // behind. Stored unrounded; only the display rounds.
   // Stable between frames, so the memoised MarkControls skips re-rendering
   const markIn = useCallback((): void => {
-    if (videoRef.current && !noFile) onSetIn(videoRef.current.currentTime)
+    if (videoRef.current !== null && !noFile) onSetIn(videoRef.current.currentTime)
   }, [noFile, onSetIn])
 
   const markOut = useCallback((): void => {
-    if (videoRef.current && !noFile) onSetOut(videoRef.current.currentTime)
+    if (videoRef.current !== null && !noFile) onSetOut(videoRef.current.currentTime)
   }, [noFile, onSetOut])
 
   usePlaybackShortcuts(shortcutsEnabled, { togglePlay: togglePlayback, markIn, markOut })
@@ -78,7 +78,7 @@ function Player({
 
   function seek(event: React.ChangeEvent<HTMLInputElement>): void {
     const time = Number(event.target.value)
-    if (videoRef.current) videoRef.current.currentTime = time
+    if (videoRef.current !== null) videoRef.current.currentTime = time
     // At once, so the playhead follows the pointer before the seek completes
     setCurrentTime(time)
   }
@@ -87,7 +87,7 @@ function Player({
   // pointer is released. A click without a drag does the same.
   function startScrub(event: React.PointerEvent<HTMLInputElement>): void {
     const video = videoRef.current
-    if (event.button !== 0 || !video) return
+    if (event.button !== 0 || video === null) return
     endScrub.current?.()
 
     const resumeAfterScrub = !video.paused
@@ -101,7 +101,7 @@ function Player({
     function release(): void {
       detach()
       // play() on an ended video restarts it, so a drag to the end stays there
-      if (resumeAfterScrub && video && video.currentTime < video.duration) play(video)
+      if (resumeAfterScrub && video !== null && video.currentTime < video.duration) play(video)
     }
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
@@ -111,15 +111,17 @@ function Player({
   // Every scrubber layer is placed by a percentage of the duration
   const percent = (time: number): string =>
     `${duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0}%`
-  const layerPositions = {
+  const layerPositions: React.CSSProperties = {
     '--progress': percent(currentTime),
-    ...(marks && {
-      '--region-start': percent(Math.min(marks.inPoint, marks.outPoint)),
-      '--region-end': percent(Math.max(marks.inPoint, marks.outPoint)),
-      '--in-pos': percent(marks.inPoint),
-      '--out-pos': percent(marks.outPoint)
-    })
-  } as React.CSSProperties
+    ...(marks === null
+      ? {}
+      : {
+          '--region-start': percent(Math.min(marks.inPoint, marks.outPoint)),
+          '--region-end': percent(Math.max(marks.inPoint, marks.outPoint)),
+          '--in-pos': percent(marks.inPoint),
+          '--out-pos': percent(marks.outPoint)
+        })
+  }
 
   return (
     <div className="player-section">
@@ -144,7 +146,7 @@ function Player({
         <div className="scrubber-layers" style={layerPositions}>
           <div className="scrubber-track" />
           <div className="scrubber-fill" />
-          {marks && <RegionBox marks={marks} duration={duration} />}
+          {marks !== null && <RegionBox marks={marks} duration={duration} />}
         </div>
         <input
           type="range"

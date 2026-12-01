@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'child_process'
 import { join } from 'path'
+import { assertNever } from '../shared/assertNever'
 
 // Only the tail of stderr is ever shown (in the export error box), and a long
 // export writes a lot of progress lines, so keep at most this many UTF-16 code
@@ -196,14 +197,14 @@ export function runProcess(
   let stderr = ''
   let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null
   let phase: Phase = { kind: 'running' }
-  let phaseTimer: NodeJS.Timeout | undefined
+  let phaseTimer: NodeJS.Timeout | null = null
   let resolveDone: (outcome: ProcessOutcome) => void = () => {}
   const done = new Promise<ProcessOutcome>((resolve) => (resolveDone = resolve))
 
   // Every phase change comes through here, so no timer outlives its phase
   const enter = (next: Phase, timer?: { ms: number; then: () => void }): void => {
-    clearTimeout(phaseTimer)
-    phaseTimer = timer && setTimeout(timer.then, timer.ms)
+    if (phaseTimer !== null) clearTimeout(phaseTimer)
+    phaseTimer = timer === undefined ? null : setTimeout(timer.then, timer.ms)
     phase = next
   }
 
@@ -271,6 +272,8 @@ export function runProcess(
       case 'stopping':
       case 'settled':
         return
+      default:
+        return assertNever(phase)
     }
   }
 

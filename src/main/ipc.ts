@@ -78,6 +78,8 @@ const handlers: Handlers = {
 }
 
 export function registerIpcHandlers(): void {
+  // `Object.keys` is typed `string[]`; `handlers` has exactly the `InvokeMethod`
+  // keys, since `Handlers` is a mapped type over them
   for (const method of Object.keys(handlers) as InvokeMethod[]) {
     ipcMain.handle(IPC[method], (event, ...args: unknown[]) => handlers[method](args, event))
   }
