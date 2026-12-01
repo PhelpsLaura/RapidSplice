@@ -20,7 +20,7 @@ function summary(clips: Clip[]): string {
 }
 
 // Thumbnails come straight from the store, so a thumbnail arriving re-renders
-// only this row, and of its cards (memoised) only the one whose thumbnail
+// only this row, and of its cards (memoized) only the one whose thumbnail
 // changed.
 function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
   const thumbnails = useStore((s) => s.thumbnails)

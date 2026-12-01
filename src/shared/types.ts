@@ -43,25 +43,26 @@ export interface ExportJob {
   outputPath: AbsolutePath // chosen in the save dialog
 }
 
-// Pushed from main while an export runs. Only in-progress phases —
+// Pushed from main while an export runs. Only in-progress statuses —
 // completion, failure, and cancellation arrive via ExportResult.
 export type ExportProgress =
-  | { phase: 'probing' } // ffprobe format check
-  | { phase: 'trimming'; clipIndex: number } // 0-based index into job.clips
-  | { phase: 'concatenating' }
+  | { status: 'checking-formats' } // ffprobe format check
+  | { status: 'cutting-clips'; clipIndex: number } // 0-based index into job.clips
+  | { status: 'joining-clips' }
 
 // `reason` is one line. `detail` may be several (the mismatched properties,
 // or ffmpeg's stderr tail); null when there's nothing more to show.
 // `tempDir` is the temp folder kept for debugging, or null when there is none.
-export type ExportError = {
-  status: 'error'
+export interface ExportFailure {
   reason: string
   detail: string | null
   tempDir: string | null
 }
 
 export type ExportResult =
-  { status: 'success'; outputPath: AbsolutePath } | { status: 'cancelled' } | ExportError
+  | { kind: 'success'; outputPath: AbsolutePath }
+  | { kind: 'cancelled' }
+  | ({ kind: 'error' } & ExportFailure)
 
 // Shape of `window.api`, exposed by the preload
 export interface ElectronAPI {
@@ -71,17 +72,17 @@ export interface ElectronAPI {
   saveFile: (sourceFile: AbsolutePath) => Promise<AbsolutePath | null>
   checkFfmpeg: () => Promise<FfmpegCheckResult>
   // `clipId` names the request, so cancelThumbnail can stop it
-  getThumbnail: (
+  requestThumbnail: (
     clipId: ClipId,
     sourceFile: AbsolutePath,
     time: number
   ) => Promise<JpegBytes | null>
-  // Stops the clip's thumbnail request, queued or running; its getThumbnail
+  // Stops the clip's thumbnail request, queued or running; its requestThumbnail
   // resolves null
   cancelThumbnail: (clipId: ClipId) => Promise<void>
   exportVideo: (job: ExportJob) => Promise<ExportResult>
   cancelExport: () => Promise<void>
-  onExportProgress: (cb: (progress: ExportProgress) => void) => () => void // returns unsub fn
+  onExportProgress: (listener: (progress: ExportProgress) => void) => () => void // returns unsub fn
   // Only for a file exported this session
   showInFolder: (path: AbsolutePath) => Promise<void>
   platform: NodeJS.Platform // 'darwin' | 'win32' | 'linux' … — used only for labels like "Show in Finder"

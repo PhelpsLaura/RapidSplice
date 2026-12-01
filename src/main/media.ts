@@ -4,7 +4,7 @@ import { extname } from 'path'
 import { Readable } from 'stream'
 import { assertNever } from '../shared/assertNever'
 import { MEDIA_HOST, MEDIA_SCHEME } from '../shared/media'
-import { isAllowed } from './openedFiles'
+import { openedPathIsAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 
 // What to send for a request's Range header
@@ -39,8 +39,8 @@ export function parseRange(header: string | null, size: number): ByteRange {
 
 // A run of digits as a number, or null when it's empty or too large to be exact
 function toInteger(digits: string): number | null {
-  const n = Number(digits)
-  return digits !== '' && Number.isSafeInteger(n) ? n : null
+  const value = Number(digits)
+  return digits !== '' && Number.isSafeInteger(value) ? value : null
 }
 
 // By lower-cased extension; Chromium sniffs the content of anything else
@@ -74,7 +74,7 @@ export async function handleMediaRequest(request: Request): Promise<Response> {
 
     // Checked on the normalized path, so `..` segments are resolved first
     const path = toAbsolutePath(decoded)
-    if (path === null || !isAllowed(path)) return status(403)
+    if (path === null || !openedPathIsAllowed(path)) return status(403)
 
     let size: number
     try {

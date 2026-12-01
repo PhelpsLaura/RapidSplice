@@ -12,8 +12,8 @@ import type {
 } from '../../src/shared/types'
 import { IPC } from '../../src/shared/ipc'
 import { showOpenVideoDialog, showSaveVideoDialog } from '../../src/main/dialogs'
-import { isExportedFile } from '../../src/main/exportOutputs'
-import { cancelExport, cancelExportFrom, startExport } from '../../src/main/exportVideo'
+import { exportedPathIsAllowed } from '../../src/main/exportOutputs'
+import { cancelExport, cancelWindowExport, exportVideo } from '../../src/main/exportVideo'
 import {
   cancelThumbnail,
   cancelWindowThumbnails,
@@ -46,12 +46,12 @@ vi.mock('../../src/main/dialogs', () => ({
 }))
 
 vi.mock('../../src/main/exportVideo', () => ({
-  startExport: vi.fn(),
+  exportVideo: vi.fn(),
   cancelExport: vi.fn(),
-  cancelExportFrom: vi.fn()
+  cancelWindowExport: vi.fn()
 }))
 
-vi.mock('../../src/main/exportOutputs', () => ({ isExportedFile: vi.fn() }))
+vi.mock('../../src/main/exportOutputs', () => ({ exportedPathIsAllowed: vi.fn() }))
 
 vi.mock('../../src/main/ffmpeg', () => ({
   checkFfmpeg: vi.fn(),
@@ -122,13 +122,13 @@ describe('saveFile handler', () => {
 })
 
 describe('exportVideo handler', () => {
-  it('passes the sender and the raw arguments to startExport and returns its result', async () => {
+  it('passes the sender and the raw arguments to exportVideo and returns its result', async () => {
     const job = { clips: [], outputPath: '/videos/out.mp4' } as unknown as ExportJob
-    const result: ExportResult = { status: 'cancelled' }
-    vi.mocked(startExport).mockResolvedValue(result)
+    const result: ExportResult = { kind: 'cancelled' }
+    vi.mocked(exportVideo).mockResolvedValue(result)
 
     expect(await invoke(IPC.exportVideo, job)).toBe(result)
-    expect(startExport).toHaveBeenCalledExactlyOnceWith(sender, [job])
+    expect(exportVideo).toHaveBeenCalledExactlyOnceWith(sender, [job])
   })
 })
 
@@ -141,15 +141,15 @@ describe('cancelExport handler', () => {
 
 describe('showInFolder handler', () => {
   it('reveals an exported file', async () => {
-    vi.mocked(isExportedFile).mockReturnValue(true)
+    vi.mocked(exportedPathIsAllowed).mockReturnValue(true)
 
     expect(await invoke(IPC.showInFolder, '/videos/out.mp4')).toBeUndefined()
-    expect(isExportedFile).toHaveBeenCalledWith('/videos/out.mp4')
+    expect(exportedPathIsAllowed).toHaveBeenCalledWith('/videos/out.mp4')
     expect(shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith('/videos/out.mp4')
   })
 
   it('ignores a path that was not exported', async () => {
-    vi.mocked(isExportedFile).mockReturnValue(false)
+    vi.mocked(exportedPathIsAllowed).mockReturnValue(false)
 
     expect(await invoke(IPC.showInFolder, '/videos/clip.mp4')).toBeUndefined()
     expect(shell.showItemInFolder).not.toHaveBeenCalled()
@@ -161,7 +161,7 @@ describe('showInFolder handler', () => {
     ['a non-string', [42]],
     ['a relative path', ['out.mp4']]
   ])('ignores %s', async (_name, args) => {
-    vi.mocked(isExportedFile).mockReturnValue(true)
+    vi.mocked(exportedPathIsAllowed).mockReturnValue(true)
 
     expect(await invoke(IPC.showInFolder, ...args)).toBeUndefined()
     expect(shell.showItemInFolder).not.toHaveBeenCalled()
@@ -177,17 +177,17 @@ describe('checkFfmpeg handler', () => {
   })
 })
 
-describe('getThumbnail handler', () => {
+describe('requestThumbnail handler', () => {
   it('passes the raw arguments to the parser', async () => {
     vi.mocked(parseThumbnailArgs).mockReturnValue(null)
-    await invoke(IPC.getThumbnail, 'clip-1', '/videos/clip.mp4', 3)
+    await invoke(IPC.requestThumbnail, 'clip-1', '/videos/clip.mp4', 3)
     expect(parseThumbnailArgs).toHaveBeenCalledWith(['clip-1', '/videos/clip.mp4', 3])
   })
 
   it('returns null and requests nothing when the parser rejects the arguments', async () => {
     vi.mocked(parseThumbnailArgs).mockReturnValue(null)
 
-    expect(await invoke(IPC.getThumbnail, 'bad id', 42)).toBeNull()
+    expect(await invoke(IPC.requestThumbnail, 'bad id', 42)).toBeNull()
     expect(requestThumbnail).not.toHaveBeenCalled()
     expect(cancelThumbnail).not.toHaveBeenCalled()
     expect(cancelWindowThumbnails).not.toHaveBeenCalled()
@@ -204,7 +204,7 @@ describe('getThumbnail handler', () => {
     })
     vi.mocked(requestThumbnail).mockResolvedValue(bytes)
 
-    expect(await invoke(IPC.getThumbnail, 'clip-1', '/videos/clip.mp4', 3)).toBe(bytes)
+    expect(await invoke(IPC.requestThumbnail, 'clip-1', '/videos/clip.mp4', 3)).toBe(bytes)
     expect(requestThumbnail).toHaveBeenCalledWith(WINDOW_ID, 'clip-1', sourceFile, 3)
   })
 })
@@ -265,7 +265,7 @@ describe('cancelWorkOnUnload', () => {
     cancelWorkOnUnload(contents)
     contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
-    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelWindowExport).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 
   it.each([
@@ -276,7 +276,7 @@ describe('cancelWorkOnUnload', () => {
     cancelWorkOnUnload(contents)
     contents.emit('did-start-navigation', details)
     expect(cancelWindowThumbnails).not.toHaveBeenCalled()
-    expect(cancelExportFrom).not.toHaveBeenCalled()
+    expect(cancelWindowExport).not.toHaveBeenCalled()
   })
 
   it('cancels when the renderer process is gone', () => {
@@ -284,7 +284,7 @@ describe('cancelWorkOnUnload', () => {
     cancelWorkOnUnload(contents)
     contents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
-    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelWindowExport).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 
   it('cancels once on destroyed, after the id can no longer be read', () => {
@@ -294,12 +294,12 @@ describe('cancelWorkOnUnload', () => {
     contents.emit('destroyed')
     contents.emit('destroyed')
     expect(cancelWindowThumbnails).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
-    expect(cancelExportFrom).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
+    expect(cancelWindowExport).toHaveBeenCalledExactlyOnceWith(WINDOW_ID)
   })
 })
 
 describe('sendExportProgress', () => {
-  const progress: ExportProgress = { phase: 'trimming', clipIndex: 2 }
+  const progress: ExportProgress = { status: 'cutting-clips', clipIndex: 2 }
 
   it('sends the progress to a live sender', () => {
     const send = vi.fn()

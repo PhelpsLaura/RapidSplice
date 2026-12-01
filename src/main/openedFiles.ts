@@ -4,17 +4,17 @@ import type { AbsolutePath } from '../shared/types'
 // `media://` and thumbnailed. Paths are compared as exact strings;
 // `toAbsolutePath` has already normalized them. The set only grows:
 // clips keep referring to a file after another one is opened.
-const openedFiles = new Set<AbsolutePath>()
+const openedPaths = new Set<AbsolutePath>()
 
-export function allowFile(path: AbsolutePath): void {
-  openedFiles.add(path)
+export function allowOpenedPath(path: AbsolutePath): void {
+  openedPaths.add(path)
 }
 
-export function isAllowed(path: AbsolutePath): boolean {
-  return openedFiles.has(path)
+export function openedPathIsAllowed(path: AbsolutePath): boolean {
+  return openedPaths.has(path)
 }
 
 // For tests only
 export function resetOpenedFiles(): void {
-  openedFiles.clear()
+  openedPaths.clear()
 }

@@ -1,6 +1,6 @@
 import type { AbsolutePath, ClipId, FfmpegCheckResult, JpegBytes } from '../shared/types'
 import { limitConcurrency, QueueClosedError, TaskAbortedError } from './limitConcurrency'
-import { isAllowed } from './openedFiles'
+import { openedPathIsAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 import { runProcess, succeeded } from './runProcess'
 
@@ -117,7 +117,7 @@ export function parseThumbnailArgs(
   if (clipId === null || typeof path !== 'string' || typeof time !== 'number') return null
   if (!Number.isFinite(time) || time < 0) return null
   const sourceFile = toAbsolutePath(path)
-  if (sourceFile === null || !isAllowed(sourceFile)) return null
+  if (sourceFile === null || !openedPathIsAllowed(sourceFile)) return null
   return { clipId, sourceFile, time }
 }
 
@@ -140,7 +140,7 @@ export async function queueThumbnail(
 }
 
 // Thumbnail requests not yet settled (queued or running), by the id of the
-// window that sent them and then by clip id, so a deleted clip or a reloaded
+// window that sent them and then by clip id, so a removed clip or a reloaded
 // or closed window can stop its own requests
 const thumbnailRequests = new Map<number, Map<ClipId, AbortController>>()
 

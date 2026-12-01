@@ -28,7 +28,7 @@ import {
   MAX_CLIPS,
   PROBE_TIMEOUT_MS,
   cancelExport,
-  cancelExportFrom,
+  cancelWindowExport,
   closeExports,
   compareFormats,
   concatList,
@@ -39,16 +39,20 @@ import {
   parseProbeOutput,
   probeArgs,
   probeSource,
-  removeExportFilesSync,
+  deleteExportFilesSync,
   resetExports,
   runExport,
-  startExport,
+  exportVideo,
   type ExportFiles,
   type SourceFormat
 } from '../../src/main/exportVideo'
-import { allowOutput, isExportedFile, resetExportOutputs } from '../../src/main/exportOutputs'
+import {
+  allowExportToPath,
+  exportedPathIsAllowed,
+  resetExportOutputs
+} from '../../src/main/exportOutputs'
 import { sendExportProgress } from '../../src/main/ipc'
-import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
+import { allowOpenedPath, resetOpenedFiles } from '../../src/main/openedFiles'
 import { runProcess, type ProcessOutcome, type RunOptions } from '../../src/main/runProcess'
 
 // Only runProcess is stubbed; succeeded stays real
@@ -201,14 +205,14 @@ function source(name: string): AbsolutePath {
   const p = path(name)
   mkdirSync(dirname(p), { recursive: true })
   writeFileSync(p, 'source')
-  allowFile(p)
+  allowOpenedPath(p)
   return p
 }
 
 function output(name = 'out.mp4'): AbsolutePath {
   const p = path(name)
   mkdirSync(dirname(p), { recursive: true })
-  allowOutput(p)
+  allowExportToPath(p)
   return p
 }
 
@@ -293,7 +297,7 @@ describe('parseExportJob', () => {
   })
 
   it('rejects a relative output', () => {
-    allowOutput('out.mp4' as AbsolutePath)
+    allowExportToPath('out.mp4' as AbsolutePath)
     expect(parseExportJob([{ ...valid(), outputPath: 'out.mp4' }])).toBeNull()
   })
 
@@ -469,7 +473,7 @@ describe('probeSource', () => {
 
   it('runs ffprobe with the probe arguments and a timeout', async () => {
     const a = source('a.mp4')
-    expect(await probeSource(a, signal)).toEqual(FIXTURE_FORMAT)
+    expect(await probeSource(a, signal)).toEqual({ kind: 'success', format: FIXTURE_FORMAT })
     expect(runProcess).toHaveBeenCalledExactlyOnceWith('ffprobe', probeArgs(a), {
       timeoutMs: PROBE_TIMEOUT_MS,
       signal
@@ -488,6 +492,7 @@ describe('probeSource', () => {
   it('fails on invalid JSON with the stderr tail', async () => {
     script = () => exited(0, 'garbage', '\nsome warning\n\n')
     expect(await probeSource(source('a.mp4'), signal)).toEqual({
+      kind: 'error',
       reason: "Couldn't read a.mp4.",
       detail: 'some warning'
     })
@@ -496,6 +501,7 @@ describe('probeSource', () => {
   it('fails on a non-zero exit with the stderr tail, trimmed of blank lines', async () => {
     script = () => exited(1, '', '\n\na.mp4: Invalid data found when processing input\n\n')
     expect(await probeSource(source('a.mp4'), signal)).toEqual({
+      kind: 'error',
       reason: "Couldn't read a.mp4.",
       detail: 'a.mp4: Invalid data found when processing input'
     })
@@ -504,6 +510,7 @@ describe('probeSource', () => {
   it('fails with no detail when stderr is empty', async () => {
     script = () => exited(1)
     expect(await probeSource(source('a.mp4'), signal)).toEqual({
+      kind: 'error',
       reason: "Couldn't read a.mp4.",
       detail: null
     })
@@ -512,6 +519,7 @@ describe('probeSource', () => {
   it('fails on no video stream', async () => {
     script = () => exited(0, JSON.stringify({ streams: [{ codec_type: 'audio' }] }))
     expect(await probeSource(source('a.mp4'), signal)).toEqual({
+      kind: 'error',
       reason: 'a.mp4 has no video stream.',
       detail: null
     })
@@ -534,6 +542,7 @@ describe('probeSource', () => {
   ] as [string, ProcessOutcome, string][])('fails on %s with its detail', async (_n, o, detail) => {
     script = () => o
     expect(await probeSource(source('a.mp4'), signal)).toEqual({
+      kind: 'error',
       reason: "Couldn't read a.mp4.",
       detail
     })
@@ -710,10 +719,10 @@ describe('cut and join arguments', () => {
 describe('runExport', () => {
   it('refuses an output that is a source before any process, with no detail or temp folder', async () => {
     const a = source('Rec.mp4')
-    allowOutput(a)
+    allowExportToPath(a)
     const run = start(job([clip(a, 0, 1)], a))
     expect(await run.result).toEqual({
-      status: 'error',
+      kind: 'error',
       reason: "Can't export over a source recording: Rec.mp4. Choose a different file name.",
       detail: null,
       tempDir: null
@@ -729,7 +738,7 @@ describe('runExport', () => {
     const out = output()
     const clips: NonEmpty<Clip> = [clip(a, 1, 2), clip(b, 3, 4), clip(a, 5, 6)]
     const run = start(job(clips, out))
-    expect(await run.result).toEqual({ status: 'success', outputPath: out })
+    expect(await run.result).toEqual({ kind: 'success', outputPath: out })
 
     expect(calls.map((c) => c.command)).toEqual([
       'ffprobe',
@@ -754,11 +763,11 @@ describe('runExport', () => {
     expect(dirname(calls[5]!.args.at(-1)!)).toBe(root)
 
     expect(run.progress).toEqual([
-      { phase: 'probing' },
-      { phase: 'trimming', clipIndex: 0 },
-      { phase: 'trimming', clipIndex: 1 },
-      { phase: 'trimming', clipIndex: 2 },
-      { phase: 'concatenating' }
+      { status: 'checking-formats' },
+      { status: 'cutting-clips', clipIndex: 0 },
+      { status: 'cutting-clips', clipIndex: 1 },
+      { status: 'cutting-clips', clipIndex: 2 },
+      { status: 'joining-clips' }
     ])
   })
 
@@ -766,7 +775,7 @@ describe('runExport', () => {
     const jan = source(join('jan', 'Recording.mp4'))
     const feb = source(join('feb', 'Recording.mp4'))
     const run = start(job([clip(jan, 1, 2), clip(feb, 3, 4)], output()))
-    expect(await run.result).toMatchObject({ status: 'success' })
+    expect(await run.result).toMatchObject({ kind: 'success' })
 
     expect(calls.map((c) => c.command)).toEqual([
       'ffprobe',
@@ -807,21 +816,24 @@ describe('runExport', () => {
       return defaultScript(command, args, undefined)
     }
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3)], out))
-    expect(await run.result).toEqual({ status: 'success', outputPath: out })
+    expect(await run.result).toEqual({ kind: 'success', outputPath: out })
     expect(readFileSync(out, 'utf8')).toBe('ffmpeg output')
     expect(existsSync(tempDir)).toBe(false)
     expect(partialFiles()).toEqual([])
-    expect(isExportedFile(out)).toBe(true)
+    expect(exportedPathIsAllowed(out)).toBe(true)
   })
 
-  it('cuts one clip straight to the partial file, with no join and no concatenating event', async () => {
+  it('cuts one clip straight to the partial file, with no join and no joining-clips event', async () => {
     const a = source('a.mp4')
     const out = output()
     const run = start(job([clip(a, 0, 1)], out))
-    expect(await run.result).toEqual({ status: 'success', outputPath: out })
+    expect(await run.result).toEqual({ kind: 'success', outputPath: out })
     expect(calls.map((c) => c.command)).toEqual(['ffprobe', 'ffmpeg'])
     expect(basename(calls[1]!.args.at(-1)!)).toMatch(/\.rapidsplice-partial\.mp4$/)
-    expect(run.progress).toEqual([{ phase: 'probing' }, { phase: 'trimming', clipIndex: 0 }])
+    expect(run.progress).toEqual([
+      { status: 'checking-formats' },
+      { status: 'cutting-clips', clipIndex: 0 }
+    ])
     expect(readFileSync(out, 'utf8')).toBe('ffmpeg output')
     expect(existsSync(run.files.tempDir ?? '')).toBe(false)
   })
@@ -835,11 +847,11 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1), clip(b, 0, 1)], output()))
     const result = await run.result
     expect(result).toMatchObject({
-      status: 'error',
+      kind: 'error',
       reason: "Source files use different formats and can't be joined without re-encoding.",
       tempDir: null
     })
-    expect(result.status === 'error' && result.detail).toContain('Frame rate')
+    expect(result.kind === 'error' && result.detail).toContain('Frame rate')
     expect(calls.every((c) => c.command === 'ffprobe')).toBe(true)
     expect(run.files.tempDir).toBeNull()
     expect(rapidspliceTempDirs()).toEqual(before)
@@ -849,7 +861,7 @@ describe('runExport', () => {
     script = () => exited(1, '', 'moov atom not found')
     const run = start(job([clip(source('a.mp4'), 0, 1)], output()))
     expect(await run.result).toEqual({
-      status: 'error',
+      kind: 'error',
       reason: "Couldn't read a.mp4.",
       detail: 'moov atom not found',
       tempDir: null
@@ -869,7 +881,7 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3), clip(a, 4, 5)], out))
     const result = await run.result
     expect(result).toEqual({
-      status: 'error',
+      kind: 'error',
       reason: 'ffmpeg error while cutting clip 2 of 3',
       detail: 'bad cut',
       tempDir: run.files.tempDir
@@ -912,7 +924,7 @@ describe('runExport', () => {
     }
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3)], out))
     expect(await run.result).toEqual({
-      status: 'error',
+      kind: 'error',
       reason: 'ffmpeg error while joining clips',
       detail: 'Non-monotonous DTS',
       tempDir: run.files.tempDir
@@ -941,7 +953,7 @@ describe('runExport', () => {
         command === 'ffmpeg' ? outcome : defaultScript(command, args, undefined)
       const run = start(job([clip(source('a.mp4'), 0, 1)], output()))
       expect(await run.result).toMatchObject({
-        status: 'error',
+        kind: 'error',
         reason: 'ffmpeg error while cutting clip 1 of 1',
         detail
       })
@@ -957,11 +969,11 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3)], out))
     const result = await run.result
     expect(result).toMatchObject({
-      status: 'error',
+      kind: 'error',
       reason: "Couldn't save out.mp4.",
       tempDir: run.files.tempDir
     })
-    expect(result.status === 'error' && result.detail).toBeTruthy()
+    expect(result.kind === 'error' && result.detail).toBeTruthy()
     expect(partialFiles()).toEqual([])
     expect(existsSync(run.files.tempDir!)).toBe(true)
   })
@@ -974,7 +986,7 @@ describe('runExport', () => {
       const run = start(job([clip(source('a.mp4'), 0, 1)], output()))
       const result = await run.result
       expect(result).toMatchObject({
-        status: 'error',
+        kind: 'error',
         reason: "Couldn't create a temporary folder.",
         tempDir: null
       })
@@ -1020,7 +1032,7 @@ describe('runExport', () => {
         expect(settled).toBe(false)
 
         held.finish({ kind: 'cancelled' })
-        expect(await run.result).toEqual({ status: 'cancelled' })
+        expect(await run.result).toEqual({ kind: 'cancelled' })
         expect(calls).toHaveLength(expectedCalls)
         if (run.files.tempDir !== null) expect(existsSync(run.files.tempDir)).toBe(false)
         expect(partialFiles()).toEqual([])
@@ -1033,7 +1045,7 @@ describe('runExport', () => {
       const { run, held } = await startHeld([clip(a, 0, 1), clip(a, 2, 3)], output(), 2)
       run.controller.abort()
       held.finish(exited(1, '', 'killed'))
-      expect(await run.result).toEqual({ status: 'cancelled' })
+      expect(await run.result).toEqual({ kind: 'cancelled' })
     })
 
     it('deletes the partial file a cancelled join had started', async () => {
@@ -1051,7 +1063,7 @@ describe('runExport', () => {
       expect(partialFiles()).toHaveLength(1)
       run.controller.abort()
       held.finish({ kind: 'cancelled' })
-      expect(await run.result).toEqual({ status: 'cancelled' })
+      expect(await run.result).toEqual({ kind: 'cancelled' })
       expect(partialFiles()).toEqual([])
     })
 
@@ -1065,7 +1077,7 @@ describe('runExport', () => {
         return outcome
       }
       run = start(job([clip(a, 0, 1), clip(a, 2, 3)], out))
-      expect(await run.result).toEqual({ status: 'cancelled' })
+      expect(await run.result).toEqual({ kind: 'cancelled' })
       expect(existsSync(out)).toBe(false)
       expect(partialFiles()).toEqual([])
       expect(existsSync(run.files.tempDir!)).toBe(false)
@@ -1078,15 +1090,15 @@ describe('runExport', () => {
         signal: controller.signal,
         onProgress: () => {}
       })
-      expect(result).toEqual({ status: 'cancelled' })
+      expect(result).toEqual({ kind: 'cancelled' })
       expect(calls).toEqual([])
     })
   })
 })
 
-// ─── startExport and the module state ─────────────────────────────────────
+// ─── exportVideo and the module state ─────────────────────────────────────
 
-describe('startExport', () => {
+describe('exportVideo', () => {
   const sender = (id = 1): WebContents => ({ id }) as unknown as WebContents
 
   function validArgs(): unknown[] {
@@ -1102,7 +1114,7 @@ describe('startExport', () => {
     let n = 0
     script = (command, args, options) =>
       n++ === step ? held.run() : defaultScript(command, args, options)
-    const result = startExport(from, validArgs())
+    const result = exportVideo(from, validArgs())
     await held.started
     return { result, held }
   }
@@ -1110,15 +1122,15 @@ describe('startExport', () => {
   it('runs the export and sends progress to the sender', async () => {
     const from = sender()
     const args = validArgs()
-    const result = await startExport(from, args)
-    expect(result).toEqual({ status: 'success', outputPath: (args[0] as ExportJob).outputPath })
-    expect(sendExportProgress).toHaveBeenCalledWith(from, { phase: 'probing' })
-    expect(sendExportProgress).toHaveBeenLastCalledWith(from, { phase: 'concatenating' })
+    const result = await exportVideo(from, args)
+    expect(result).toEqual({ kind: 'success', outputPath: (args[0] as ExportJob).outputPath })
+    expect(sendExportProgress).toHaveBeenCalledWith(from, { status: 'checking-formats' })
+    expect(sendExportProgress).toHaveBeenLastCalledWith(from, { status: 'joining-clips' })
   })
 
   it('rejects invalid arguments', async () => {
-    expect(await startExport(sender(), [{}])).toEqual({
-      status: 'error',
+    expect(await exportVideo(sender(), [{}])).toEqual({
+      kind: 'error',
       reason: 'The export request was invalid.',
       detail: null,
       tempDir: null
@@ -1128,8 +1140,8 @@ describe('startExport', () => {
 
   it('resolves already running for a second call, and starts nothing', async () => {
     const { result, held } = await startHeld(0)
-    expect(await startExport(sender(), validArgs())).toEqual({
-      status: 'error',
+    expect(await exportVideo(sender(), validArgs())).toEqual({
+      kind: 'error',
       reason: 'An export is already running.',
       detail: null,
       tempDir: null
@@ -1137,24 +1149,24 @@ describe('startExport', () => {
     expect(calls).toHaveLength(1)
 
     held.finish(exited(0, PROBE_JSON))
-    expect((await result).status).toBe('success')
+    expect((await result).kind).toBe('success')
     // Free again once it has settled
-    expect((await startExport(sender(), validArgs())).status).toBe('success')
+    expect((await exportVideo(sender(), validArgs())).kind).toBe('success')
   })
 
   it('cancels the running export', async () => {
     const { result, held } = await startHeld(2)
     cancelExport()
     held.finish({ kind: 'cancelled' })
-    expect(await result).toEqual({ status: 'cancelled' })
+    expect(await result).toEqual({ kind: 'cancelled' })
   })
 
-  it('cancelExportFrom cancels only for the window that started it', async () => {
+  it('cancelWindowExport cancels only for the window that started it', async () => {
     const { result, held } = await startHeld(2, sender(1))
     let settled = false
     void result.then(() => (settled = true))
 
-    cancelExportFrom(2)
+    cancelWindowExport(2)
     await flush()
     held.finish(exited(0))
     await flush()
@@ -1162,27 +1174,27 @@ describe('startExport', () => {
     expect(calls.length).toBeGreaterThan(3)
     await result
     expect(settled).toBe(true)
-    expect(await result).toMatchObject({ status: 'success' })
+    expect(await result).toMatchObject({ kind: 'success' })
   })
 
-  it('cancelExportFrom cancels for the window that started it', async () => {
+  it('cancelWindowExport cancels for the window that started it', async () => {
     const { result, held } = await startHeld(2, sender(1))
-    cancelExportFrom(1)
+    cancelWindowExport(1)
     held.finish({ kind: 'cancelled' })
-    expect(await result).toEqual({ status: 'cancelled' })
+    expect(await result).toEqual({ kind: 'cancelled' })
   })
 
   it('after closeExports, aborts the running export and starts no other', async () => {
     const { result, held } = await startHeld(2)
     closeExports()
     held.finish({ kind: 'cancelled' })
-    expect(await result).toEqual({ status: 'cancelled' })
+    expect(await result).toEqual({ kind: 'cancelled' })
     const count = calls.length
-    expect(await startExport(sender(), validArgs())).toEqual({ status: 'cancelled' })
+    expect(await exportVideo(sender(), validArgs())).toEqual({ kind: 'cancelled' })
     expect(calls).toHaveLength(count)
   })
 
-  it("removeExportFilesSync deletes the running export's temp folder and partial file", async () => {
+  it("deleteExportFilesSync deletes the running export's temp folder and partial file", async () => {
     // Held in the join, after it has written part of the partial file
     const held = gate()
     let tempDir = ''
@@ -1194,22 +1206,22 @@ describe('startExport', () => {
       }
       return defaultScript(command, args, options)
     }
-    const result = startExport(sender(), validArgs())
+    const result = exportVideo(sender(), validArgs())
     await held.started
     made.push(tempDir)
     expect(existsSync(tempDir)).toBe(true)
     expect(partialFiles()).toHaveLength(1)
 
     closeExports()
-    removeExportFilesSync()
+    deleteExportFilesSync()
     expect(existsSync(tempDir)).toBe(false)
     expect(partialFiles()).toEqual([])
 
     held.finish({ kind: 'cancelled' })
-    expect(await result).toEqual({ status: 'cancelled' })
+    expect(await result).toEqual({ kind: 'cancelled' })
   })
 
-  it('removeExportFilesSync does nothing with no export running', () => {
-    expect(() => removeExportFilesSync()).not.toThrow()
+  it('deleteExportFilesSync does nothing with no export running', () => {
+    expect(() => deleteExportFilesSync()).not.toThrow()
   })
 })

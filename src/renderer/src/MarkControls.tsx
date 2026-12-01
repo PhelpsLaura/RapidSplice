@@ -12,15 +12,15 @@ interface Props {
   onAddClip: () => void
 }
 
-const INVALID_RANGE = `Out point must be at least ${MIN_CLIP_SECONDS}s after In point`
-const OUT_OF_BOUNDS = 'In and Out must be within the video'
-const SWAP = 'Swap In and Out'
+const INVALID_RANGE_TOOLTIP = `Out point must be at least ${MIN_CLIP_SECONDS}s after In point`
+const OUT_OF_BOUNDS_TOOLTIP = 'In and Out must be within the video'
+const SWAP_LABEL = 'Swap In and Out'
 
 // Disabled (no file) takes precedence over invalid (Out less than 10 ms after
 // In, or either mark outside the video), so with no file nothing is drawn in
 // the invalid style. When both checks fail, the range message is shown, since
 // fixing the order comes first.
-// Memoised: Player re-renders every frame during playback, but these props
+// Memoized: Player re-renders every frame during playback, but these props
 // only change when the marks do.
 const MarkControls = memo(function MarkControls({
   marks,
@@ -36,7 +36,7 @@ const MarkControls = memo(function MarkControls({
   const outPoint = marks?.outPoint ?? 0
   const invalid = !disabled && !canAddClip(inPoint, outPoint, duration)
   const invalidClass = invalid ? ' invalid' : ''
-  const tooltip = isValidRange(inPoint, outPoint) ? OUT_OF_BOUNDS : INVALID_RANGE
+  const tooltip = isValidRange(inPoint, outPoint) ? OUT_OF_BOUNDS_TOOLTIP : INVALID_RANGE_TOOLTIP
   const showSwap = !disabled && canSwap(inPoint, outPoint, duration)
 
   return (
@@ -52,7 +52,12 @@ const MarkControls = memo(function MarkControls({
       {/* Always rendered, so the row keeps its layout when the button comes and goes */}
       <div className="swap-slot">
         {showSwap && (
-          <button className="btn swap-btn" aria-label={SWAP} title={SWAP} onClick={onSwap}>
+          <button
+            className="btn swap-btn"
+            aria-label={SWAP_LABEL}
+            title={SWAP_LABEL}
+            onClick={onSwap}
+          >
             ⇄
           </button>
         )}

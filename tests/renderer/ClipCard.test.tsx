@@ -46,7 +46,7 @@ function renderCard(options: { thumbnail?: Thumbnail; isFirst?: boolean; isLast?
 
 const left = (): HTMLElement => screen.getByRole('button', { name: 'Move clip left' })
 const right = (): HTMLElement => screen.getByRole('button', { name: 'Move clip right' })
-const remove = (): HTMLElement => screen.getByRole('button', { name: 'Delete clip' })
+const remove = (): HTMLElement => screen.getByRole('button', { name: 'Remove clip' })
 const thumb = (): Element => document.querySelector('.clip-thumb')!
 
 describe('ClipCard', () => {

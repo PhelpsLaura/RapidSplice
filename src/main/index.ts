@@ -3,7 +3,7 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { cancelWorkOnUnload, registerIpcHandlers } from './ipc'
-import { closeExports, removeExportFilesSync } from './exportVideo'
+import { closeExports, deleteExportFilesSync } from './exportVideo'
 import { killAllProcesses } from './runProcess'
 import { closeThumbnailQueue, withMacInstallDirs } from './ffmpeg'
 import { handleMediaProtocol, registerMediaScheme } from './media'
@@ -115,7 +115,7 @@ function stopAllWork(): void {
   closeThumbnailQueue()
   closeExports()
   killAllProcesses()
-  removeExportFilesSync()
+  deleteExportFilesSync()
 }
 
 // A child process outlives the app on macOS and Linux, so kill every one still

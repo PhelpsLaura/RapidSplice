@@ -9,8 +9,8 @@ import {
 } from 'electron'
 import type { AbsolutePath } from '../../src/shared/types'
 import { showOpenVideoDialog, showSaveVideoDialog } from '../../src/main/dialogs'
-import { isAllowedOutput, resetExportOutputs } from '../../src/main/exportOutputs'
-import { allowFile, isAllowed, resetOpenedFiles } from '../../src/main/openedFiles'
+import { exportToPathIsAllowed, resetExportOutputs } from '../../src/main/exportOutputs'
+import { allowOpenedPath, openedPathIsAllowed, resetOpenedFiles } from '../../src/main/openedFiles'
 
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() } }))
 
@@ -63,14 +63,14 @@ describe('showOpenVideoDialog', () => {
   it('returns null for a relative path and does not allow it', async () => {
     chosen(['clip.mp4'])
     expect(await showOpenVideoDialog(null)).toBeNull()
-    expect(isAllowed('clip.mp4' as AbsolutePath)).toBe(false)
+    expect(openedPathIsAllowed('clip.mp4' as AbsolutePath)).toBe(false)
   })
 
   it('returns a valid path normalized and allows it', async () => {
     chosen(['/Users/me/./videos/../clip.mp4'])
     const path = await showOpenVideoDialog(null)
     expect(path).toBe(resolve('/Users/me/clip.mp4'))
-    expect(isAllowed(path!)).toBe(true)
+    expect(openedPathIsAllowed(path!)).toBe(true)
   })
 
   it('returns null when the dialog rejects', async () => {
@@ -95,7 +95,7 @@ describe('showSaveVideoDialog', () => {
   }
 
   it("opens in an opened source's folder, named after it, filtered to its extension", async () => {
-    allowFile(SOURCE)
+    allowOpenedPath(SOURCE)
     saved('', true)
     await showSaveVideoDialog(null, SOURCE)
     expect(showSaveDialog).toHaveBeenCalledWith({
@@ -107,7 +107,7 @@ describe('showSaveVideoDialog', () => {
 
   it('has no filter for a source with no extension', async () => {
     const noExt = resolve('/Users/me/Movies/recording') as AbsolutePath
-    allowFile(noExt)
+    allowOpenedPath(noExt)
     saved('', true)
     await showSaveVideoDialog(null, noExt)
     expect(showSaveDialog).toHaveBeenCalledWith({
@@ -138,19 +138,19 @@ describe('showSaveVideoDialog', () => {
     saved('/Users/me/Movies/./out.mp4')
     const path = await showSaveVideoDialog(null, SOURCE)
     expect(path).toBe(resolve('/Users/me/Movies/out.mp4'))
-    expect(isAllowedOutput(path!)).toBe(true)
+    expect(exportToPathIsAllowed(path!)).toBe(true)
   })
 
   it('returns null when cancelled and allows nothing', async () => {
     saved('/Users/me/Movies/out.mp4', true)
     expect(await showSaveVideoDialog(null, SOURCE)).toBeNull()
-    expect(isAllowedOutput(resolve('/Users/me/Movies/out.mp4') as AbsolutePath)).toBe(false)
+    expect(exportToPathIsAllowed(resolve('/Users/me/Movies/out.mp4') as AbsolutePath)).toBe(false)
   })
 
   it('returns null for a relative path and does not allow it', async () => {
     saved('out.mp4')
     expect(await showSaveVideoDialog(null, SOURCE)).toBeNull()
-    expect(isAllowedOutput('out.mp4' as AbsolutePath)).toBe(false)
+    expect(exportToPathIsAllowed('out.mp4' as AbsolutePath)).toBe(false)
   })
 
   it('returns null and logs when the dialog rejects', async () => {

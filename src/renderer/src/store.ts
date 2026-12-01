@@ -5,7 +5,7 @@ import {
   type AbsolutePath,
   type Clip,
   type ClipId,
-  type ExportError,
+  type ExportFailure,
   type ExportProgress,
   type ExportResult,
   type FfmpegCheckResult,
@@ -30,7 +30,7 @@ export type ExportState =
   | { status: 'running'; clips: NonEmpty<Clip>; progress: ExportProgress | null } // null until the first progress event
   | { status: 'cancelling' }
   | { status: 'success'; clips: NonEmpty<Clip>; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
-  | ExportError // until Dismiss or the next export
+  | ({ status: 'error' } & ExportFailure) // until Dismiss or the next export
 
 export interface EditorState {
   ffmpeg: FfmpegCheckResult | null // null until the first check finishes
@@ -47,7 +47,7 @@ export interface EditorState {
   export: ExportState
 }
 
-// A neighbour's side: left (-1) or right (1)
+// A neighbor's side: left (-1) or right (1)
 export type Direction = -1 | 1
 
 interface Actions {
@@ -70,7 +70,7 @@ interface Actions {
   // `loading` thumbnail with the clip and requests the frame at its start time
   // in the background.
   addClip: () => void
-  // Swaps the clip with its neighbour in `direction`
+  // Swaps the clip with its neighbor in `direction`
   moveClip: (id: ClipId, direction: Direction) => void
   // Removes the clip and its thumbnail. A loading thumbnail's request is
   // cancelled; a ready one's Blob URL is revoked.
@@ -99,7 +99,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   let lastStored = 0
 
   // Sets a clip's thumbnail only while the clip still has an entry, so a clip
-  // deleted while its thumbnail was loading stays without one. The Blob URL is
+  // removed while its thumbnail was loading stays without one. The Blob URL is
   // made only then, so removeClip can revoke every one.
   const settleThumbnail = (id: ClipId, bytes: JpegBytes | null): void => {
     const { thumbnails } = get()
@@ -111,11 +111,11 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     set({ thumbnails: { ...thumbnails, [id]: thumbnail } })
   }
 
-  // The `try` also catches a synchronous throw (e.g. getThumbnail missing from
+  // The `try` also catches a synchronous throw (e.g. requestThumbnail missing from
   // window.api), so every failure settles the entry as `failed`
   const requestThumbnail = async (clip: Clip): Promise<void> => {
     try {
-      const bytes = await window.api.getThumbnail(clip.id, clip.sourceFile, clip.startTime)
+      const bytes = await window.api.requestThumbnail(clip.id, clip.sourceFile, clip.startTime)
       settleThumbnail(clip.id, bytes)
     } catch (e) {
       // Only an IPC failure lands here
@@ -127,7 +127,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   // Frees the queue slot or ffmpeg process a removed clip's thumbnail holds.
   // Nothing waits on it; a failure only leaves the extraction to finish, and
   // its result is dropped by settleThumbnail.
-  const cancelThumbnailRequest = async (id: ClipId): Promise<void> => {
+  const cancelThumbnail = async (id: ClipId): Promise<void> => {
     try {
       await window.api.cancelThumbnail(id)
     } catch (e) {
@@ -148,7 +148,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     try {
       await call()
     } catch (e) {
-      console.error(what, e)
+      console.error(`${what} failed`, e)
     }
   }
 
@@ -161,7 +161,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   const settleExport = (clips: NonEmpty<Clip>, result: ExportResult): void => {
     const { status } = get().export
     if (status !== 'running' && status !== 'cancelling') return
-    switch (result.status) {
+    switch (result.kind) {
       case 'success':
         set({ export: { status: 'success', clips, outputPath: result.outputPath } })
         return
@@ -183,9 +183,9 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     }
   }
 
-  const lostContact = (e: unknown): void => {
+  const lostContact = (what: string, e: unknown): void => {
     // Only an IPC failure lands here
-    console.error('export failed', e)
+    console.error(`${what} failed`, e)
     set({
       export: {
         status: 'error',
@@ -261,10 +261,10 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       const from = clips.findIndex((c) => c.id === id)
       const to = from + direction
       const moving = clips[from]
-      const neighbour = clips[to]
-      if (moving === undefined || neighbour === undefined) return
+      const neighbor = clips[to]
+      if (moving === undefined || neighbor === undefined) return
       const next = [...clips]
-      next[from] = neighbour
+      next[from] = neighbor
       next[to] = moving
       set({ clips: next, export: exportAfterClipChange() })
     },
@@ -281,7 +281,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
         thumbnails: rest,
         export: exportAfterClipChange()
       })
-      if (thumbnail?.status === 'loading') void cancelThumbnailRequest(id)
+      if (thumbnail?.status === 'loading') void cancelThumbnail(id)
       if (thumbnail?.status === 'ready') URL.revokeObjectURL(thumbnail.url)
     },
 
@@ -296,7 +296,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       try {
         outputPath = await window.api.saveFile(snapshot[0].sourceFile)
       } catch (e) {
-        lostContact(e)
+        lostContact('save dialog', e)
         return
       } finally {
         saveDialogOpen = false
@@ -314,7 +314,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
         const result = await window.api.exportVideo({ clips: snapshot, outputPath })
         settleExport(snapshot, result)
       } catch (e) {
-        lostContact(e)
+        lostContact('export', e)
       } finally {
         unsubscribe?.()
       }
@@ -324,7 +324,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       if (get().export.status !== 'running') return
       set({ export: { status: 'cancelling' } })
       // The state leaves `cancelling` when exportVideo resolves
-      void callWithoutWaiting('export cancel failed', () => window.api.cancelExport())
+      void callWithoutWaiting('export cancel', () => window.api.cancelExport())
     },
 
     dismissExport: () => {
@@ -335,9 +335,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     showExportInFolder: () => {
       const state = get().export
       if (state.status !== 'success') return
-      void callWithoutWaiting('show in folder failed', () =>
-        window.api.showInFolder(state.outputPath)
-      )
+      void callWithoutWaiting('show in folder', () => window.api.showInFolder(state.outputPath))
     }
   }
 })

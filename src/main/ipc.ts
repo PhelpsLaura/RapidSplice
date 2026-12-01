@@ -2,8 +2,8 @@ import { BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent, type WebContent
 import type { ExportProgress } from '../shared/types'
 import { IPC, type InvokeMethod, type InvokeResult } from '../shared/ipc'
 import { showOpenVideoDialog, showSaveVideoDialog } from './dialogs'
-import { isExportedFile } from './exportOutputs'
-import { cancelExport, cancelExportFrom, startExport } from './exportVideo'
+import { exportedPathIsAllowed } from './exportOutputs'
+import { cancelExport, cancelWindowExport, exportVideo } from './exportVideo'
 import {
   cancelThumbnail,
   cancelWindowThumbnails,
@@ -35,7 +35,7 @@ export function cancelWorkOnUnload(sender: WebContents): void {
   const windowId = sender.id
   const cancelWork = (): void => {
     cancelWindowThumbnails(windowId)
-    cancelExportFrom(windowId)
+    cancelWindowExport(windowId)
   }
   sender.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) cancelWork()
@@ -54,7 +54,7 @@ const handlers: Handlers = {
 
   checkFfmpeg: () => checkFfmpeg(),
 
-  getThumbnail: (args, event) => {
+  requestThumbnail: (args, event) => {
     const parsed = parseThumbnailArgs(args)
     if (parsed === null) return null
     return requestThumbnail(event.sender.id, parsed.clipId, parsed.sourceFile, parsed.time)
@@ -65,7 +65,7 @@ const handlers: Handlers = {
     if (clipId !== null) cancelThumbnail(event.sender.id, clipId)
   },
 
-  exportVideo: (args, event) => startExport(event.sender, args),
+  exportVideo: (args, event) => exportVideo(event.sender, args),
 
   cancelExport: () => cancelExport(),
 
@@ -73,7 +73,7 @@ const handlers: Handlers = {
   showInFolder: (args) => {
     if (args.length !== 1 || typeof args[0] !== 'string') return
     const path = toAbsolutePath(args[0])
-    if (path !== null && isExportedFile(path)) shell.showItemInFolder(path)
+    if (path !== null && exportedPathIsAllowed(path)) shell.showItemInFolder(path)
   }
 }
 

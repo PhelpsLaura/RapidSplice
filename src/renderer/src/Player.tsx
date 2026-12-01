@@ -61,7 +61,7 @@ function Player({
 
   // Read from the element because the `currentTime` state can be up to a frame
   // behind. Stored unrounded; only the display rounds.
-  // Stable between frames, so the memoised MarkControls skips re-rendering
+  // Stable between frames, so the memoized MarkControls skips re-rendering
   const markIn = useCallback((): void => {
     if (videoRef.current !== null && !noFile) onSetIn(videoRef.current.currentTime)
   }, [noFile, onSetIn])
@@ -192,7 +192,7 @@ interface RegionBoxProps {
 
 // The box spans --region-start to --region-end, min(In, Out) to max(In, Out).
 // Each label sits at its own point, so when In > Out the In label is on the
-// right. Memoised, like MarkControls: Player re-renders
+// right. Memoized, like MarkControls: Player re-renders
 // every frame during playback, but the marks don't change.
 const RegionBox = memo(function RegionBox({
   marks: { inPoint, outPoint },

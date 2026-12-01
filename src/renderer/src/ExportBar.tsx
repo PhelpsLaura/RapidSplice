@@ -38,10 +38,10 @@ function Step({
   progress: ExportProgress | null
 }): React.JSX.Element {
   if (progress === null) return <>Checking source formats</>
-  switch (progress.phase) {
-    case 'probing':
+  switch (progress.status) {
+    case 'checking-formats':
       return <>Checking source formats</>
-    case 'trimming': {
+    case 'cutting-clips': {
       const clip = clips[progress.clipIndex]
       return (
         <>
@@ -52,7 +52,7 @@ function Step({
         </>
       )
     }
-    case 'concatenating':
+    case 'joining-clips':
       return <>Joining {clips.length} clips</>
     default:
       return assertNever(progress)

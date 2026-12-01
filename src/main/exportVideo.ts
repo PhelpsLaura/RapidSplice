@@ -8,7 +8,6 @@ import {
   nonEmpty,
   type AbsolutePath,
   type Clip,
-  type ExportError,
   type ExportJob,
   type ExportProgress,
   type ExportResult
@@ -16,10 +15,10 @@ import {
 import { assertNever } from '../shared/assertNever'
 import { clipDuration, isValidRange } from '../shared/clips'
 import { errorMessage } from '../shared/errors'
-import { addExportedFile, isAllowedOutput } from './exportOutputs'
+import { allowExportedPath, exportToPathIsAllowed } from './exportOutputs'
 import { ffmpegSeconds, parseClipId } from './ffmpeg'
 import { sendExportProgress } from './ipc'
-import { isAllowed } from './openedFiles'
+import { openedPathIsAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 import { runProcess, succeeded, type ProcessOutcome } from './runProcess'
 
@@ -36,11 +35,11 @@ function exportError(
   reason: string,
   detail: string | null = null,
   tempDir: string | null = null
-): ExportError {
-  return { status: 'error', reason, detail, tempDir }
+): ExportResult {
+  return { kind: 'error', reason, detail, tempDir }
 }
 
-const CANCELLED: ExportResult = { status: 'cancelled' }
+const CANCELLED: ExportResult = { kind: 'cancelled' }
 
 // ─── Argument check ───────────────────────────────────────────────────────
 
@@ -57,7 +56,7 @@ function parseClip(value: unknown): Clip | null {
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return null
   if (startTime < 0 || !isValidRange(startTime, endTime)) return null
   const source = toAbsolutePath(sourceFile)
-  if (source === null || !isAllowed(source)) return null
+  if (source === null || !openedPathIsAllowed(source)) return null
   return { id: clipId, sourceFile: source, startTime, endTime }
 }
 
@@ -69,7 +68,7 @@ export function parseExportJob(args: unknown[]): ExportJob | null {
   const { clips, outputPath } = args[0]
   if (typeof outputPath !== 'string') return null
   const output = toAbsolutePath(outputPath)
-  if (output === null || !isAllowedOutput(output)) return null
+  if (output === null || !exportToPathIsAllowed(output)) return null
   if (!Array.isArray(clips) || clips.length === 0 || clips.length > MAX_CLIPS) return null
 
   const parsed: Clip[] = []
@@ -112,8 +111,8 @@ async function realSourcePath(path: AbsolutePath): Promise<string> {
 // macOS and Windows filesystems are case-insensitive by default, and APFS is
 // also insensitive to Unicode normalization (`é` as one code point or two)
 function comparisonKey(path: string, platform: NodeJS.Platform): string {
-  const nfc = path.normalize('NFC')
-  return platform === 'darwin' || platform === 'win32' ? nfc.toLowerCase() : nfc
+  const normalized = path.normalize('NFC')
+  return platform === 'darwin' || platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 // The first source the output would overwrite, or null. Compares real paths,
@@ -182,10 +181,10 @@ export function parseProbeOutput(stdout: string): SourceFormat | 'invalid' | 'no
     },
     audio: streams
       .filter((s) => s['codec_type'] === 'audio')
-      .map((s) => ({
-        codec: stringField(s, 'codec_name'),
-        sampleRate: stringField(s, 'sample_rate'),
-        channels: numberField(s, 'channels')
+      .map((stream) => ({
+        codec: stringField(stream, 'codec_name'),
+        sampleRate: stringField(stream, 'sample_rate'),
+        channels: numberField(stream, 'channels')
       }))
   }
 }
@@ -202,33 +201,37 @@ export function probeArgs(path: AbsolutePath): string[] {
   ]
 }
 
-type StepFailure = { reason: string; detail: string | null }
+export type ProbeResult =
+  | { kind: 'success'; format: SourceFormat }
+  | { kind: 'error'; reason: string; detail: string | null }
 
 // The source's format, or why it couldn't be read. A cancelled probe also
 // fails here; the runner checks the signal first and reports a cancel instead.
-export async function probeSource(
-  path: AbsolutePath,
-  signal: AbortSignal
-): Promise<SourceFormat | StepFailure> {
+export async function probeSource(path: AbsolutePath, signal: AbortSignal): Promise<ProbeResult> {
   const outcome = await runProcess('ffprobe', probeArgs(path), {
     timeoutMs: PROBE_TIMEOUT_MS,
     signal
   }).done
   const cantRead = `Couldn't read ${basename(path)}.`
-  if (!succeeded(outcome)) return { reason: cantRead, detail: outcomeDetail('ffprobe', outcome) }
+  if (!succeeded(outcome)) {
+    return { kind: 'error', reason: cantRead, detail: outcomeDetail('ffprobe', outcome) }
+  }
   const format = parseProbeOutput(outcome.stdout.toString('utf8'))
-  if (format === 'invalid') return { reason: cantRead, detail: stderrDetail(outcome.stderr) }
-  if (format === 'no-video')
-    return { reason: `${basename(path)} has no video stream.`, detail: null }
-  return format
+  if (format === 'invalid') {
+    return { kind: 'error', reason: cantRead, detail: stderrDetail(outcome.stderr) }
+  }
+  if (format === 'no-video') {
+    return { kind: 'error', reason: `${basename(path)} has no video stream.`, detail: null }
+  }
+  return { kind: 'success', format }
 }
 
 // `30/1` → `30 fps`, `30000/1001` → `29.97 fps`. Anything else is shown as is.
 export function formatFrameRate(rate: string): string {
   const match = /^(\d+)\/(\d+)$/.exec(rate)
   if (match === null || Number(match[2]) === 0) return rate
-  const fps = Number(match[1]) / Number(match[2])
-  return `${Number(fps.toFixed(2))} fps`
+  const framesPerSecond = Number(match[1]) / Number(match[2])
+  return `${Number(framesPerSecond.toFixed(2))} fps`
 }
 
 interface Property {
@@ -249,15 +252,23 @@ const VIDEO_PROPERTIES: Property[] = [
 function audioProperties(count: number): Property[] {
   const properties: Property[] = []
   for (let i = 0; i < count; i++) {
-    const n = i + 1
+    const trackNumber = i + 1
     properties.push(
-      { label: `Audio ${n} codec`, value: (f) => f.audio[i]?.codec ?? UNKNOWN, display: null },
       {
-        label: `Audio ${n} sample rate`,
+        label: `Audio ${trackNumber} codec`,
+        value: (f) => f.audio[i]?.codec ?? UNKNOWN,
+        display: null
+      },
+      {
+        label: `Audio ${trackNumber} sample rate`,
         value: (f) => f.audio[i]?.sampleRate ?? UNKNOWN,
         display: null
       },
-      { label: `Audio ${n} channels`, value: (f) => f.audio[i]?.channels ?? UNKNOWN, display: null }
+      {
+        label: `Audio ${trackNumber} channels`,
+        value: (f) => f.audio[i]?.channels ?? UNKNOWN,
+        display: null
+      }
     )
   }
   return properties
@@ -362,17 +373,17 @@ export function concatList(paths: string[]): string {
 
 // `clip-001.mp4`: the output's extension, so a container that can't hold the
 // codecs fails at the first cut
-export function cutFileName(index: number, ext: string): string {
-  return `clip-${String(index + 1).padStart(3, '0')}${ext}`
+export function cutFileName(index: number, extension: string): string {
+  return `clip-${String(index + 1).padStart(3, '0')}${extension}`
 }
 
 // A hidden file next to the output, renamed over it only on success.
 // The output's extension stays last, so ffmpeg picks the container from it.
 export function partialPathFor(outputPath: AbsolutePath): string {
-  const ext = extname(outputPath)
-  const name = basename(outputPath, ext)
+  const extension = extname(outputPath)
+  const name = basename(outputPath, extension)
   const random = randomBytes(4).toString('hex')
-  return join(dirname(outputPath), `.${name}.${random}.rapidsplice-partial${ext}`)
+  return join(dirname(outputPath), `.${name}.${random}.rapidsplice-partial${extension}`)
 }
 
 // ─── Outcomes ─────────────────────────────────────────────────────────────
@@ -422,12 +433,12 @@ export interface RunExportOptions {
   files?: ExportFiles // filled in as the files are created
 }
 
-async function removeQuietly(path: string | null): Promise<void> {
+async function deleteQuietly(path: string | null): Promise<void> {
   if (path === null) return
   try {
     await rm(path, { recursive: true, force: true })
   } catch (e) {
-    console.error('could not delete', path, e)
+    console.error('delete failed', path, e)
   }
 }
 
@@ -443,14 +454,14 @@ export async function runExport(job: ExportJob, options: RunExportOptions): Prom
   // Cancel is a choice, not a failure, so nothing is kept. Called only after
   // the running process's `done` has settled.
   const cancel = async (): Promise<ExportResult> => {
-    await removeQuietly(files.partialPath)
-    await removeQuietly(files.tempDir)
+    await deleteQuietly(files.partialPath)
+    await deleteQuietly(files.tempDir)
     return CANCELLED
   }
 
   // The partial file goes; the temp folder, if any, is kept for debugging
   const fail = async (reason: string, detail: string | null): Promise<ExportResult> => {
-    await removeQuietly(files.partialPath)
+    await deleteQuietly(files.partialPath)
     return exportError(reason, detail, files.tempDir)
   }
 
@@ -482,14 +493,14 @@ async function runSteps(
   // The format check: every distinct source, once, in clip order, even when
   // there's only one, so an unreadable source fails here and not mid-cut
   if (signal.aborted) return cancel()
-  onProgress({ phase: 'probing' })
+  onProgress({ status: 'checking-formats' })
   const formats = new Map<AbsolutePath, SourceFormat>()
   for (const source of sources) {
     if (signal.aborted) return cancel()
     const result = await probeSource(source, signal)
     if (signal.aborted) return cancel()
-    if ('reason' in result) return exportError(result.reason, result.detail)
-    formats.set(source, result)
+    if (result.kind === 'error') return exportError(result.reason, result.detail)
+    formats.set(source, result.format)
   }
   const mismatch = compareFormats(formats)
   if (mismatch !== null) return exportError(MISMATCH_REASON, mismatch)
@@ -503,15 +514,15 @@ async function runSteps(
   const tempDir = files.tempDir
   const partialPath = partialPathFor(outputPath)
   files.partialPath = partialPath
-  const ext = extname(outputPath)
+  const extension = extname(outputPath)
 
   // One clip is cut straight to the partial file
   const single = clips.length === 1
   const cuts: string[] = []
   for (const [i, clip] of clips.entries()) {
     if (signal.aborted) return cancel()
-    onProgress({ phase: 'trimming', clipIndex: i })
-    const cutPath = single ? partialPath : join(tempDir, cutFileName(i, ext))
+    onProgress({ status: 'cutting-clips', clipIndex: i })
+    const cutPath = single ? partialPath : join(tempDir, cutFileName(i, extension))
     const outcome = await runProcess('ffmpeg', cutArgs(clip, cutPath), { signal }).done
     if (signal.aborted || outcome.kind === 'cancelled') return cancel()
     if (!succeeded(outcome)) {
@@ -527,7 +538,7 @@ async function runSteps(
     const listPath = join(tempDir, 'list.txt')
     await writeFile(listPath, concatList(cuts), 'utf8')
     if (signal.aborted) return cancel()
-    onProgress({ phase: 'concatenating' })
+    onProgress({ status: 'joining-clips' })
     const outcome = await runProcess('ffmpeg', joinArgs(listPath, partialPath), { signal }).done
     if (signal.aborted || outcome.kind === 'cancelled') return cancel()
     if (!succeeded(outcome)) {
@@ -545,10 +556,10 @@ async function runSteps(
   }
   files.partialPath = null
 
-  await removeQuietly(tempDir)
+  await deleteQuietly(tempDir)
   files.tempDir = null
-  addExportedFile(outputPath)
-  return { status: 'success', outputPath }
+  allowExportedPath(outputPath)
+  return { kind: 'success', outputPath }
 }
 
 // ─── One export at a time ─────────────────────────────────────────────────
@@ -564,8 +575,8 @@ let current: RunningExport | null = null
 // Set on quit: no export starts after it
 let closed = false
 
-// The `ffmpeg:export` handler
-export async function startExport(sender: WebContents, args: unknown[]): Promise<ExportResult> {
+// The `ffmpeg:export-video` handler
+export async function exportVideo(sender: WebContents, args: unknown[]): Promise<ExportResult> {
   if (closed) return CANCELLED
   if (current !== null) return exportError('An export is already running.')
   const job = parseExportJob(args)
@@ -594,7 +605,7 @@ export function cancelExport(): void {
 
 // Stops the running export if `windowId` started it, for when that window
 // reloads, crashes or closes
-export function cancelExportFrom(windowId: number): void {
+export function cancelWindowExport(windowId: number): void {
   if (current?.windowId === windowId) current.controller.abort()
 }
 
@@ -607,7 +618,7 @@ export function closeExports(): void {
 
 // Called on quit, after the process sweep. Quit finishes before the runner's
 // own cleanup, so the running export's files are deleted here.
-export function removeExportFilesSync(): void {
+export function deleteExportFilesSync(): void {
   if (current === null) return
   for (const path of [current.files.partialPath, current.files.tempDir]) {
     if (path === null) continue

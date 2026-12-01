@@ -96,10 +96,18 @@ describe('idle', () => {
 describe('running', () => {
   it.each([
     ['null progress', null, 'Checking source formats'],
-    ['probing', { phase: 'probing' }, 'Checking source formats'],
-    ['the first cut', { phase: 'trimming', clipIndex: 0 }, 'Cutting clip 1 of 3 (recording.mp4)'],
-    ['the second cut', { phase: 'trimming', clipIndex: 1 }, 'Cutting clip 2 of 3 (b-roll.mp4)'],
-    ['concatenating', { phase: 'concatenating' }, 'Joining 3 clips']
+    ['checking formats', { status: 'checking-formats' }, 'Checking source formats'],
+    [
+      'the first cut',
+      { status: 'cutting-clips', clipIndex: 0 },
+      'Cutting clip 1 of 3 (recording.mp4)'
+    ],
+    [
+      'the second cut',
+      { status: 'cutting-clips', clipIndex: 1 },
+      'Cutting clip 2 of 3 (b-roll.mp4)'
+    ],
+    ['joining clips', { status: 'joining-clips' }, 'Joining 3 clips']
   ] as const)('with %s shows the step from the snapshot', (_name, progress, step) => {
     // The live list differs from the snapshot, which is what's shown
     const bar = renderBar({ status: 'running', clips: THREE, progress }, [B])

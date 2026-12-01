@@ -68,15 +68,15 @@ export interface RunningProcess {
   kill: () => void
 }
 
-// Where a started process is in its life. Each phase has at most one timer:
+// Where a started process is in its life. Each status has at most one timer:
 // the timeout while running, the kill deadline while stopping and the close
 // grace while draining.
-type Phase =
-  | { kind: 'running' }
-  | { kind: 'stopping'; outcome: StopOutcome } // killed; waiting for `exit`
+type ProcessStatus =
+  | { status: 'running' }
+  | { status: 'stopping'; outcome: StopOutcome } // killed; waiting for `exit`
   // Exited; waiting for `close`. `outcome` is null when it ended on its own.
-  | { kind: 'draining'; outcome: StopOutcome | null }
-  | { kind: 'settled' } // `done` has resolved; the process may still run (`kill-failed`)
+  | { status: 'draining'; outcome: StopOutcome | null }
+  | { status: 'settled' } // `done` has resolved; the process may still run (`kill-failed`)
 
 // Kills one process tree synchronously, for the quit sweep
 type SyncKill = () => void
@@ -182,8 +182,7 @@ export function runProcess(
   // No pid means it never started (e.g. ENOENT); `error` follows
   if (child.pid === undefined) {
     const done = new Promise<ProcessOutcome>((resolve) => {
-      child.once('error', (err) => {
-        const error: NodeJS.ErrnoException = err
+      child.once('error', (error: NodeJS.ErrnoException) => {
         resolve({ kind: 'failed-to-start', error })
       })
     })
@@ -196,16 +195,16 @@ export function runProcess(
   let stdoutBytes = 0
   let stderr = ''
   let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null
-  let phase: Phase = { kind: 'running' }
-  let phaseTimer: NodeJS.Timeout | null = null
+  let current: ProcessStatus = { status: 'running' }
+  let statusTimer: NodeJS.Timeout | null = null
   let resolveDone: (outcome: ProcessOutcome) => void = () => {}
   const done = new Promise<ProcessOutcome>((resolve) => (resolveDone = resolve))
 
-  // Every phase change comes through here, so no timer outlives its phase
-  const enter = (next: Phase, timer?: { ms: number; then: () => void }): void => {
-    if (phaseTimer !== null) clearTimeout(phaseTimer)
-    phaseTimer = timer === undefined ? null : setTimeout(timer.then, timer.ms)
-    phase = next
+  // Every status change comes through here, so no timer outlives its status
+  const enter = (next: ProcessStatus, timer?: { ms: number; then: () => void }): void => {
+    if (statusTimer !== null) clearTimeout(statusTimer)
+    statusTimer = timer === undefined ? null : setTimeout(timer.then, timer.ms)
+    current = next
   }
 
   // Only while running: once the process has exited, its pid or group may
@@ -228,7 +227,7 @@ export function runProcess(
   const onAbort = (): void => stop({ kind: 'cancelled' })
 
   const settle = (outcome: ProcessOutcome): void => {
-    enter({ kind: 'settled' })
+    enter({ status: 'settled' })
     signal?.removeEventListener('abort', onAbort)
     resolveDone(outcome)
   }
@@ -245,14 +244,14 @@ export function runProcess(
   // `done` settles once the process has exited, so a caller that deletes
   // files after it never deletes one the process still has open.
   const stop = (outcome: StopOutcome, kill: () => void = killTree): void => {
-    switch (phase.kind) {
+    switch (current.status) {
       case 'running':
         stdoutChunks.length = 0
         kill()
         // A process stuck in an uninterruptible system call can't be killed
         // until the call returns; settle anyway rather than leave `done` pending
         enter(
-          { kind: 'stopping', outcome },
+          { status: 'stopping', outcome },
           {
             ms: KILL_DEADLINE_MS,
             then: () => {
@@ -265,7 +264,7 @@ export function runProcess(
       case 'draining':
         // Already exited, so there's nothing to kill. Anything it started
         // that still holds the pipes is left running.
-        if (phase.outcome !== null) return
+        if (current.outcome !== null) return
         destroyPipes()
         settle(outcome)
         return
@@ -273,20 +272,20 @@ export function runProcess(
       case 'settled':
         return
       default:
-        return assertNever(phase)
+        return assertNever(current)
     }
   }
 
   // The quit sweep. A registered process hasn't exited, so the kill is safe.
   const killNow: SyncKill = () => {
-    if (phase.kind === 'running') stop({ kind: 'cancelled' }, killTreeSync)
+    if (current.status === 'running') stop({ kind: 'cancelled' }, killTreeSync)
     else killTreeSync() // stopping, or settled as `kill-failed`: try again
   }
   running.add(killNow)
 
   child.stdout.on('data', (chunk: Buffer) => {
     const collecting =
-      phase.kind === 'running' || (phase.kind === 'draining' && phase.outcome === null)
+      current.status === 'running' || (current.status === 'draining' && current.outcome === null)
     if (!collecting) return
     stdoutBytes += chunk.length
     if (stdoutBytes > STDOUT_MAX_BYTES) {
@@ -318,12 +317,12 @@ export function runProcess(
   child.on('exit', (code, exitSignal) => {
     exit = { code, signal: exitSignal }
     running.delete(killNow)
-    if (phase.kind !== 'running' && phase.kind !== 'stopping') return // settled: `kill-failed`
+    if (current.status !== 'running' && current.status !== 'stopping') return // settled: `kill-failed`
     // `close` waits for the pipes, which anything the process started may
     // still hold. Past the grace, settle with what we have.
-    const outcome = phase.kind === 'stopping' ? phase.outcome : null
+    const outcome = current.status === 'stopping' ? current.outcome : null
     enter(
-      { kind: 'draining', outcome },
+      { status: 'draining', outcome },
       {
         ms: CLOSE_GRACE_MS,
         then: () => {
@@ -338,13 +337,13 @@ export function runProcess(
   child.on('close', (code, closeSignal) => {
     exit ??= { code, signal: closeSignal }
     running.delete(killNow)
-    if (phase.kind === 'settled') return
-    const outcome = phase.kind === 'running' ? null : phase.outcome
+    if (current.status === 'settled') return
+    const outcome = current.status === 'running' ? null : current.outcome
     settle(outcome ?? exitedOutcome())
   })
 
   if (timeoutMs !== undefined) {
-    enter({ kind: 'running' }, { ms: timeoutMs, then: () => stop({ kind: 'timed-out' }) })
+    enter({ status: 'running' }, { ms: timeoutMs, then: () => stop({ kind: 'timed-out' }) })
   }
   if (signal?.aborted) stop({ kind: 'cancelled' })
   else signal?.addEventListener('abort', onAbort, { once: true })

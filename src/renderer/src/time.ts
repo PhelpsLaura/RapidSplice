@@ -1,30 +1,34 @@
 // Seconds as `HH:MM:SS.cc` (hundredths). Rounds to the hundredth before
 // splitting, so 59.996 reads 00:01:00.00. Hours can exceed two digits.
 // Negative, NaN and infinite input read 00:00:00.00.
-export function formatTimestamp(seconds: number): string {
-  const totalCs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) : 0
-  const cs = totalCs % 100
-  const { h, m, s } = splitSeconds(Math.floor(totalCs / 100))
-  return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}.${pad(cs, 2)}`
+export function formatTimestamp(time: number): string {
+  const totalHundredths = Number.isFinite(time) && time > 0 ? Math.round(time * 100) : 0
+  const hundredths = totalHundredths % 100
+  const { hours, minutes, seconds } = splitSeconds(Math.floor(totalHundredths / 100))
+  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(hundredths, 2)}`
 }
 
 // Seconds as `HH:MM:SS`, for the clip cards. Rounds to the nearest second
 // before splitting, so 59.6 reads 00:01:00. Hours can exceed two digits.
 // Negative, NaN and infinite input read 00:00:00.
-export function formatClockTime(seconds: number): string {
-  const total = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
-  const { h, m, s } = splitSeconds(total)
-  return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}`
+export function formatClockTime(time: number): string {
+  const total = Number.isFinite(time) && time > 0 ? Math.round(time) : 0
+  const { hours, minutes, seconds } = splitSeconds(total)
+  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}`
 }
 
 // A whole, non-negative number of seconds as hours, minutes (0–59) and
 // seconds (0–59)
-function splitSeconds(total: number): { h: number; m: number; s: number } {
-  return { h: Math.floor(total / 3600), m: Math.floor(total / 60) % 60, s: total % 60 }
+function splitSeconds(total: number): { hours: number; minutes: number; seconds: number } {
+  return {
+    hours: Math.floor(total / 3600),
+    minutes: Math.floor(total / 60) % 60,
+    seconds: total % 60
+  }
 }
 
-function pad(n: number, width: number): string {
-  return String(n).padStart(width, '0')
+function pad(value: number, width: number): string {
+  return String(value).padStart(width, '0')
 }
 
 // A clip length in whole seconds, with larger units only when needed: `1s`,
@@ -33,12 +37,12 @@ function pad(n: number, width: number): string {
 // Math.round rounds halves towards +∞ and would make −38.5 read `−38s` while
 // 38.5 reads `39s`. Negative values get a U+2212 minus; a value that rounds to
 // zero reads `0s` with no sign. NaN and infinite input read `0s`.
-export function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds)) return '0s'
-  const total = Math.round(Math.abs(seconds))
-  const { h, m, s } = splitSeconds(total)
-  const sign = seconds < 0 && total > 0 ? '−' : ''
-  if (h > 0) return `${sign}${h}h ${m}m ${s}s`
-  if (m > 0) return `${sign}${m}m ${s}s`
-  return `${sign}${s}s`
+export function formatDuration(duration: number): string {
+  if (!Number.isFinite(duration)) return '0s'
+  const total = Math.round(Math.abs(duration))
+  const { hours, minutes, seconds } = splitSeconds(total)
+  const sign = duration < 0 && total > 0 ? '−' : ''
+  if (hours > 0) return `${sign}${hours}h ${minutes}m ${seconds}s`
+  if (minutes > 0) return `${sign}${minutes}m ${seconds}s`
+  return `${sign}${seconds}s`
 }

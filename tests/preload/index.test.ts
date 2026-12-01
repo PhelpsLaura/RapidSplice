@@ -44,7 +44,7 @@ describe('preload', () => {
         'cancelThumbnail',
         'checkFfmpeg',
         'exportVideo',
-        'getThumbnail',
+        'requestThumbnail',
         'onExportProgress',
         'openFile',
         'platform',
@@ -66,7 +66,7 @@ describe('preload', () => {
     await api.openFile()
     await api.saveFile(input)
     await api.checkFfmpeg()
-    await api.getThumbnail('a' as ClipId, input, 2.5)
+    await api.requestThumbnail('a' as ClipId, input, 2.5)
     await api.cancelThumbnail('a' as ClipId)
     await api.exportVideo(job)
     await api.cancelExport()
@@ -76,7 +76,7 @@ describe('preload', () => {
       [IPC.openFile],
       [IPC.saveFile, input],
       [IPC.checkFfmpeg],
-      [IPC.getThumbnail, 'a', input, 2.5],
+      [IPC.requestThumbnail, 'a', input, 2.5],
       [IPC.cancelThumbnail, 'a'],
       [IPC.exportVideo, job],
       [IPC.cancelExport],
@@ -85,18 +85,18 @@ describe('preload', () => {
   })
 
   it('passes only the progress payload to onExportProgress callbacks', () => {
-    const cb = vi.fn()
-    getApi().onExportProgress(cb)
+    const listener = vi.fn()
+    getApi().onExportProgress(listener)
 
     expect(ipcRenderer.on).toHaveBeenCalledTimes(1)
-    const [channel, listener] = ipcRenderer.on.mock.calls[0]!
+    const [channel, ipcListener] = ipcRenderer.on.mock.calls[0]!
     expect(channel).toBe(IPC.exportProgress)
 
-    const progress: ExportProgress = { phase: 'trimming', clipIndex: 1 }
-    listener({ sender: {} }, progress)
+    const progress: ExportProgress = { status: 'cutting-clips', clipIndex: 1 }
+    ipcListener({ sender: {} }, progress)
 
-    expect(cb).toHaveBeenCalledTimes(1)
-    expect(cb).toHaveBeenCalledWith(progress)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledWith(progress)
   })
 
   it('unsubscribe removes the same listener it registered', () => {

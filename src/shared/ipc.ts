@@ -15,10 +15,10 @@ export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<ElectronAP
 export const IPC = {
   openFile: 'dialog:open-file',
   saveFile: 'dialog:save-file',
-  checkFfmpeg: 'ffmpeg:check',
-  getThumbnail: 'ffmpeg:thumbnail',
+  checkFfmpeg: 'ffmpeg:check-ffmpeg',
+  requestThumbnail: 'ffmpeg:request-thumbnail',
   cancelThumbnail: 'ffmpeg:cancel-thumbnail',
-  exportVideo: 'ffmpeg:export',
+  exportVideo: 'ffmpeg:export-video',
   cancelExport: 'ffmpeg:cancel-export',
   exportProgress: 'ffmpeg:export-progress',
   showInFolder: 'shell:show-in-folder'

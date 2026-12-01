@@ -18,7 +18,7 @@ import {
   resetThumbnailQueue,
   withMacInstallDirs
 } from '../../src/main/ffmpeg'
-import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
+import { allowOpenedPath, resetOpenedFiles } from '../../src/main/openedFiles'
 import { runProcess, type ProcessOutcome, type RunningProcess } from '../../src/main/runProcess'
 
 // Only runProcess is stubbed; succeeded stays real
@@ -257,7 +257,7 @@ describe('parseThumbnailArgs', () => {
   const OPENED = '/Users/me/first.mp4'
   const ID = 'clip-1'
   beforeEach(() => {
-    allowFile(OPENED as AbsolutePath)
+    allowOpenedPath(OPENED as AbsolutePath)
   })
 
   it('accepts a clip id, an opened file and time 0', () => {

@@ -119,7 +119,7 @@ describe('ClipSequence', () => {
     expect(onMove).toHaveBeenLastCalledWith('b', -1)
     fireEvent.click(within(middle!).getByRole('button', { name: 'Move clip right' }))
     expect(onMove).toHaveBeenLastCalledWith('b', 1)
-    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'Delete clip' }))
+    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'Remove clip' }))
     expect(onRemove).toHaveBeenCalledWith('c')
   })
 
@@ -160,7 +160,7 @@ describe('ClipSequence', () => {
     expect(scrollIntoView.mock.contexts[0]).toBe(cards()[1])
   })
 
-  it("doesn't scroll on the first render, a move or a delete", () => {
+  it("doesn't scroll on the first render, a move or a removal", () => {
     const { rerender } = renderSequence([A, B, C])
     rerender([B, A, C])
     rerender([B, C])

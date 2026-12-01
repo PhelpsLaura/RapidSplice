@@ -1,7 +1,7 @@
 :root {
   /* Palette */
   --dusk-blue: #485696;
-  --alabaster-grey: #e7e7e7;
+  --alabaster-gray: #e7e7e7;
   --apricot-cream: #f9c784;
   --pumpkin-spice: #fc7a1e;
   --dark-amaranth: #7b0828;
@@ -13,12 +13,12 @@
   --dusk-blue-ink: #1f2540;
   --apricot-tint: #fdf1de;
   --amaranth-tint: #f6e3e8;
-  --muted-blue-grey: #b9bfdb;
+  --muted-blue-gray: #b9bfdb;
   --placeholder-blue: #6e79ad;
   --video-black: #111111;
 
   /* Roles */
-  --bg: var(--alabaster-grey);
+  --bg: var(--alabaster-gray);
   --surface: #f7f7f7;
   --border: #cfcfd6;
   --text: var(--dusk-blue-ink);
@@ -98,7 +98,7 @@ body {
 .btn:hover:not(:disabled),
 .mark-btn:hover:not(:disabled),
 .clip-btn:hover:not(:disabled),
-.clip-btn-delete:hover:not(:disabled) {
+.clip-btn-remove:hover:not(:disabled) {
   filter: brightness(0.92);
 }
 /* Darker still while pressed, so a click shows at once even when what it
@@ -106,14 +106,14 @@ body {
 .btn:active:not(:disabled),
 .mark-btn:active:not(:disabled),
 .clip-btn:active:not(:disabled),
-.clip-btn-delete:active:not(:disabled) {
+.clip-btn-remove:active:not(:disabled) {
   filter: brightness(0.85);
 }
 /* Replaces Chromium's default ring, which takes the OS accent color */
 .btn:focus-visible,
 .mark-btn:focus-visible,
 .clip-btn:focus-visible,
-.clip-btn-delete:focus-visible {
+.clip-btn-remove:focus-visible {
   outline: 2px solid var(--dusk-blue-dark);
   outline-offset: 2px;
 }
@@ -141,8 +141,8 @@ body {
   gap: 8px;
 }
 .toolbar .btn {
-  background: var(--alabaster-grey);
-  border-color: var(--alabaster-grey);
+  background: var(--alabaster-gray);
+  border-color: var(--alabaster-gray);
   color: var(--dusk-blue-ink);
   font-weight: 600;
 }
@@ -203,11 +203,11 @@ body {
    transparent. The layers take no pointer events, so the input still gets
    every click and drag.
 
-   A thumb's centre travels from half its width to `width - half`, not from 0
+   A thumb's center travels from half its width to `width - half`, not from 0
    to `width`, so the layers are inset by half the thumb on each side. A plain
    percentage of the duration (--progress, --region-start, --region-end,
    --in-pos, --out-pos, set inline) then lands exactly under the thumb's
-   centre, and the playhead overhangs both ends of the track. */
+   center, and the playhead overhangs both ends of the track. */
 .scrubber-wrap {
   --thumb-size: 14px;
   flex-shrink: 0;
@@ -258,7 +258,7 @@ body {
   background: var(--region-invalid-fill);
   border-color: var(--danger);
 }
-/* 20px above the track, centred on its own point */
+/* 20px above the track, centered on its own point */
 .scrubber-region-label {
   top: -17px;
   font-size: 9px;
@@ -554,13 +554,13 @@ body {
 .sequence-title {
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted-blue-grey);
+  color: var(--muted-blue-gray);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 .sequence-count {
   font-size: 11px;
-  color: var(--muted-blue-grey);
+  color: var(--muted-blue-gray);
 }
 .sequence-scroll {
   /* A card's height, worked out from its parts so the placeholder can match
@@ -643,7 +643,7 @@ body {
   margin-top: 2px;
 }
 .clip-btn,
-.clip-btn-delete {
+.clip-btn-remove {
   padding: 3px 0;
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -658,7 +658,7 @@ body {
   flex: 1;
   color: var(--dusk-blue);
 }
-.clip-btn-delete {
+.clip-btn-remove {
   flex: 0 0 auto;
   padding: 3px 7px;
   color: var(--danger);
@@ -677,7 +677,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: var(--muted-blue-grey);
+  color: var(--muted-blue-gray);
   font-size: 11px;
   padding: 10px;
   text-align: center;

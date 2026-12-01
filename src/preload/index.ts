@@ -15,16 +15,18 @@ const api: ElectronAPI = {
   openFile: () => invoke('openFile'),
   saveFile: (sourceFile) => invoke('saveFile', sourceFile),
   checkFfmpeg: () => invoke('checkFfmpeg'),
-  getThumbnail: (clipId, sourceFile, time) => invoke('getThumbnail', clipId, sourceFile, time),
+  requestThumbnail: (clipId, sourceFile, time) =>
+    invoke('requestThumbnail', clipId, sourceFile, time),
   cancelThumbnail: (clipId) => invoke('cancelThumbnail', clipId),
   exportVideo: (job) => invoke('exportVideo', job),
   cancelExport: () => invoke('cancelExport'),
-  onExportProgress: (cb) => {
+  onExportProgress: (listener) => {
     // Wrapped so the renderer receives only the progress, not the IpcRendererEvent
-    const listener = (_event: IpcRendererEvent, progress: ExportProgress): void => cb(progress)
-    ipcRenderer.on(IPC.exportProgress, listener)
+    const ipcListener = (_event: IpcRendererEvent, progress: ExportProgress): void =>
+      listener(progress)
+    ipcRenderer.on(IPC.exportProgress, ipcListener)
     return () => {
-      ipcRenderer.removeListener(IPC.exportProgress, listener)
+      ipcRenderer.removeListener(IPC.exportProgress, ipcListener)
     }
   },
   showInFolder: (path) => invoke('showInFolder', path),

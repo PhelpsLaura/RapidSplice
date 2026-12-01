@@ -4,6 +4,7 @@ import type {
   Clip,
   ClipId,
   ElectronAPI,
+  ExportFailure,
   ExportJob,
   ExportProgress,
   ExportResult,
@@ -18,7 +19,7 @@ const missing: FfmpegCheckResult = { ffmpeg: { found: false }, ffprobe: false }
 const bothFound: FfmpegCheckResult = { ffmpeg: { found: true, version: '9.0.2' }, ffprobe: true }
 
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
-const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
+const requestThumbnail = vi.fn<ElectronAPI['requestThumbnail']>()
 const cancelThumbnail = vi.fn<ElectronAPI['cancelThumbnail']>()
 const saveFile = vi.fn<ElectronAPI['saveFile']>()
 const exportVideo = vi.fn<ElectronAPI['exportVideo']>()
@@ -32,10 +33,10 @@ let pushProgress: (progress: ExportProgress) => void = () => {}
 beforeEach(() => {
   // clearMocks keeps implementations, so one test's mock would leak into the next
   checkFfmpeg.mockReset()
-  getThumbnail.mockReset()
+  requestThumbnail.mockReset()
   cancelThumbnail.mockReset()
   // Pending unless a test says otherwise
-  getThumbnail.mockReturnValue(new Promise(() => {}))
+  requestThumbnail.mockReturnValue(new Promise(() => {}))
   cancelThumbnail.mockResolvedValue(undefined)
   saveFile.mockReset()
   exportVideo.mockReset()
@@ -46,14 +47,14 @@ beforeEach(() => {
   unsubscribe.mockReset()
   onExportProgress.mockReset()
   pushProgress = () => {}
-  onExportProgress.mockImplementation((cb) => {
-    pushProgress = cb
+  onExportProgress.mockImplementation((listener) => {
+    pushProgress = listener
     return unsubscribe
   })
   const api: Pick<
     ElectronAPI,
     | 'checkFfmpeg'
-    | 'getThumbnail'
+    | 'requestThumbnail'
     | 'cancelThumbnail'
     | 'saveFile'
     | 'exportVideo'
@@ -63,7 +64,7 @@ beforeEach(() => {
     | 'platform'
   > = {
     checkFfmpeg,
-    getThumbnail,
+    requestThumbnail,
     cancelThumbnail,
     saveFile,
     exportVideo,
@@ -226,7 +227,7 @@ describe('clips', () => {
     useStore.getState().addClip()
     expect(useStore.getState().clips).toBe(clips)
     expect(useStore.getState().thumbnails).toBe(thumbnails)
-    expect(getThumbnail).not.toHaveBeenCalled()
+    expect(requestThumbnail).not.toHaveBeenCalled()
   })
 
   it('adds a clip exactly from 0 to the duration', () => {
@@ -341,12 +342,12 @@ describe('thumbnails', () => {
   it('adds a loading entry with the clip and requests the frame at its start', () => {
     const id = addClipAt(30, 60)
     expect(useStore.getState().thumbnails).toEqual({ [id]: { status: 'loading' } })
-    expect(getThumbnail).toHaveBeenCalledTimes(1)
-    expect(getThumbnail).toHaveBeenCalledWith(id, first, 30)
+    expect(requestThumbnail).toHaveBeenCalledTimes(1)
+    expect(requestThumbnail).toHaveBeenCalledWith(id, first, 30)
   })
 
   it('becomes ready with a Blob URL of the JPEG bytes', async () => {
-    getThumbnail.mockResolvedValueOnce(JPEG)
+    requestThumbnail.mockResolvedValueOnce(JPEG)
     const id = addClipAt(30, 60)
     await flush()
     expect(useStore.getState().thumbnails[id]).toEqual({ status: 'ready', url: 'blob:test-1' })
@@ -362,7 +363,7 @@ describe('thumbnails', () => {
   })
 
   it('becomes failed on null', async () => {
-    getThumbnail.mockResolvedValueOnce(null)
+    requestThumbnail.mockResolvedValueOnce(null)
     const id = addClipAt(30, 60)
     await flush()
     expect(useStore.getState().thumbnails[id]).toEqual({ status: 'failed' })
@@ -370,7 +371,7 @@ describe('thumbnails', () => {
 
   it('becomes failed and logs when the request rejects', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    getThumbnail.mockRejectedValueOnce(new Error('IPC failed'))
+    requestThumbnail.mockRejectedValueOnce(new Error('IPC failed'))
     const id = addClipAt(30, 60)
     await flush()
     expect(useStore.getState().thumbnails[id]).toEqual({ status: 'failed' })
@@ -379,8 +380,8 @@ describe('thumbnails', () => {
 
   it('becomes failed and logs when the request throws, without addClip throwing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    getThumbnail.mockImplementationOnce(() => {
-      throw new Error('getThumbnail is not a function')
+    requestThumbnail.mockImplementationOnce(() => {
+      throw new Error('requestThumbnail is not a function')
     })
     let id: ClipId | undefined
     expect(() => (id = addClipAt(30, 60))).not.toThrow()
@@ -395,11 +396,11 @@ describe('thumbnails', () => {
     useStore.getState().addClip()
     expect(useStore.getState().clips).toEqual([])
     expect(useStore.getState().thumbnails).toEqual({})
-    expect(getThumbnail).not.toHaveBeenCalled()
+    expect(requestThumbnail).not.toHaveBeenCalled()
   })
 
   it('removes the clip and its entry, revoking a ready Blob URL without cancelling', async () => {
-    getThumbnail.mockResolvedValue(JPEG)
+    requestThumbnail.mockResolvedValue(JPEG)
     const a = addClipAt(10, 20)
     const b = addClipAt(30, 40)
     await flush()
@@ -421,7 +422,7 @@ describe('thumbnails', () => {
   })
 
   it('neither cancels nor revokes when removing a clip whose thumbnail failed', async () => {
-    getThumbnail.mockResolvedValueOnce(null)
+    requestThumbnail.mockResolvedValueOnce(null)
     const id = addClipAt(10, 20)
     await flush()
     useStore.getState().removeClip(id)
@@ -451,7 +452,7 @@ describe('thumbnails', () => {
 
   it('adds no entry back, and makes no Blob URL, when a thumbnail arrives after its clip was removed', async () => {
     const pending = deferred<JpegBytes | null>()
-    getThumbnail.mockReturnValueOnce(pending.promise)
+    requestThumbnail.mockReturnValueOnce(pending.promise)
     const id = addClipAt(10, 20)
     useStore.getState().removeClip(id)
     pending.resolve(JPEG)
@@ -464,7 +465,7 @@ describe('thumbnails', () => {
   it('adds no entry back when a request fails after its clip was removed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const pending = deferred<JpegBytes | null>()
-    getThumbnail.mockReturnValueOnce(pending.promise)
+    requestThumbnail.mockReturnValueOnce(pending.promise)
     const id = addClipAt(10, 20)
     useStore.getState().removeClip(id)
     pending.reject(new Error('IPC failed'))
@@ -487,12 +488,12 @@ describe('thumbnails', () => {
     })
     const order = (): ClipId[] => useStore.getState().clips.map((c) => c.id)
 
-    it('swaps a clip with its left neighbour', () => {
+    it('swaps a clip with its left neighbor', () => {
       useStore.getState().moveClip(ids[1]!, -1)
       expect(order()).toEqual([ids[1], ids[0], ids[2]])
     })
 
-    it('swaps a clip with its right neighbour', () => {
+    it('swaps a clip with its right neighbor', () => {
       useStore.getState().moveClip(ids[1]!, 1)
       expect(order()).toEqual([ids[0], ids[2], ids[1]])
     })
@@ -526,12 +527,13 @@ describe('export', () => {
   const OUT = '/Users/me/out.mp4' as AbsolutePath
   const CLIP_A: Clip = { id: 'a' as ClipId, sourceFile: A, startTime: 1, endTime: 2 }
   const CLIP_B: Clip = { id: 'b' as ClipId, sourceFile: B, startTime: 3, endTime: 5 }
-  const ERROR: ExportResult = {
-    status: 'error',
+  const FAILURE: ExportFailure = {
     reason: 'ffmpeg error while joining clips',
     detail: 'Non-monotonous DTS',
     tempDir: '/tmp/rapidsplice-x' as AbsolutePath
   }
+  const ERROR_RESULT: ExportResult = { kind: 'error', ...FAILURE }
+  const ERROR: ExportState = { status: 'error', ...FAILURE }
 
   // A promise the test settles by hand
   function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -613,20 +615,20 @@ describe('export', () => {
 
   it('sets progress from events while running', async () => {
     await startRunning()
-    pushProgress({ phase: 'probing' })
-    expect(exportState()).toMatchObject({ progress: { phase: 'probing' } })
-    pushProgress({ phase: 'trimming', clipIndex: 1 })
-    expect(exportState()).toMatchObject({ progress: { phase: 'trimming', clipIndex: 1 } })
+    pushProgress({ status: 'checking-formats' })
+    expect(exportState()).toMatchObject({ progress: { status: 'checking-formats' } })
+    pushProgress({ status: 'cutting-clips', clipIndex: 1 })
+    expect(exportState()).toMatchObject({ progress: { status: 'cutting-clips', clipIndex: 1 } })
   })
 
   it.each([
     [
       'success',
-      { status: 'success', outputPath: OUT },
+      { kind: 'success', outputPath: OUT },
       { status: 'success', clips: [CLIP_A, CLIP_B], outputPath: OUT }
     ],
-    ['cancelled', { status: 'cancelled' }, { status: 'idle' }],
-    ['error', ERROR, ERROR]
+    ['cancelled', { kind: 'cancelled' }, { status: 'idle' }],
+    ['error', ERROR_RESULT, ERROR]
   ] as [string, ExportResult, ExportState][])(
     'gives the %s state, unsubscribes, and ignores a late progress event',
     async (_name, result, state) => {
@@ -635,7 +637,7 @@ describe('export', () => {
       await done
       expect(exportState()).toEqual(state)
       expect(unsubscribe).toHaveBeenCalledTimes(1)
-      pushProgress({ phase: 'concatenating' })
+      pushProgress({ status: 'joining-clips' })
       expect(exportState()).toEqual(state)
     }
   )
@@ -701,7 +703,7 @@ describe('export', () => {
     ] as ExportState[]) {
       useStore.setState({ export: state })
       saveFile.mockResolvedValueOnce(OUT)
-      exportVideo.mockResolvedValueOnce({ status: 'cancelled' })
+      exportVideo.mockResolvedValueOnce({ kind: 'cancelled' })
       await useStore.getState().startExport()
       expect(exportState()).toEqual({ status: 'idle' })
     }
@@ -732,18 +734,18 @@ describe('export', () => {
     it('stays cancelling on a progress event', async () => {
       await startRunning()
       useStore.getState().cancelExport()
-      pushProgress({ phase: 'concatenating' })
+      pushProgress({ status: 'joining-clips' })
       expect(exportState()).toEqual({ status: 'cancelling' })
     })
 
     it.each([
-      ['cancelled', { status: 'cancelled' }, { status: 'idle' }],
+      ['cancelled', { kind: 'cancelled' }, { status: 'idle' }],
       [
         'a too-late success',
-        { status: 'success', outputPath: OUT },
+        { kind: 'success', outputPath: OUT },
         { status: 'success', clips: [CLIP_A, CLIP_B], outputPath: OUT }
       ],
-      ['a too-late error', ERROR, ERROR]
+      ['a too-late error', ERROR_RESULT, ERROR]
     ] as [string, ExportResult, ExportState][])(
       'from cancelling, %s gives its state',
       async (_name, result, state) => {

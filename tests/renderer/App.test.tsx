@@ -24,7 +24,7 @@ const CANT_PLAY_NOTES = "Can't play notes.txt. Choose a different file."
 
 const checkFfmpeg = vi.fn<ElectronAPI['checkFfmpeg']>()
 const openFile = vi.fn<ElectronAPI['openFile']>()
-const getThumbnail = vi.fn<ElectronAPI['getThumbnail']>()
+const requestThumbnail = vi.fn<ElectronAPI['requestThumbnail']>()
 const cancelThumbnail = vi.fn<ElectronAPI['cancelThumbnail']>()
 const saveFile = vi.fn<ElectronAPI['saveFile']>()
 const exportVideo = vi.fn<ElectronAPI['exportVideo']>()
@@ -45,9 +45,9 @@ beforeEach(() => {
   // otherwise leak into the next
   checkFfmpeg.mockReset()
   openFile.mockReset()
-  getThumbnail.mockReset()
+  requestThumbnail.mockReset()
   // Pending unless a test says otherwise, so no result lands outside act()
-  getThumbnail.mockReturnValue(new Promise(() => {}))
+  requestThumbnail.mockReturnValue(new Promise(() => {}))
   cancelThumbnail.mockReset()
   cancelThumbnail.mockResolvedValue(undefined)
   saveFile.mockReset()
@@ -59,8 +59,8 @@ beforeEach(() => {
   unsubscribeProgress.mockReset()
   pushProgress = () => {}
   onExportProgress.mockReset()
-  onExportProgress.mockImplementation((cb) => {
-    pushProgress = cb
+  onExportProgress.mockImplementation((listener) => {
+    pushProgress = listener
     return unsubscribeProgress
   })
   probe.mockReset()
@@ -76,7 +76,7 @@ beforeEach(() => {
   const api: ElectronAPI = {
     checkFfmpeg,
     openFile,
-    getThumbnail,
+    requestThumbnail,
     cancelThumbnail,
     saveFile,
     exportVideo,
@@ -416,11 +416,11 @@ describe('App', () => {
     await renderReady()
     await openFromModal(FIRST, 120)
     const thumbnail = deferred<JpegBytes | null>()
-    getThumbnail.mockReturnValueOnce(thumbnail.promise)
+    requestThumbnail.mockReturnValueOnce(thumbnail.promise)
     expect(cards()).toHaveLength(0)
 
     addClipAt(12, 50)
-    expect(getThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0]!.id, FIRST, 12)
+    expect(requestThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0]!.id, FIRST, 12)
     expect(cards()).toHaveLength(1)
     expect(within(cards()[0]!).getByText('loading…')).toBeInTheDocument()
     expect(document.querySelector('.sequence-count')).toHaveTextContent('1 clip · 38s total')
@@ -433,7 +433,7 @@ describe('App', () => {
     )
   })
 
-  it('moves and deletes cards', async () => {
+  it('moves and removes cards', async () => {
     await renderReady()
     await openFromModal(FIRST, 120)
     addClipAt(10, 20)
@@ -446,11 +446,11 @@ describe('App', () => {
     fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Move clip right' }))
     expect(durations()).toEqual(['15s', '10s'])
 
-    const deleted = useStore.getState().clips[0]!.id
-    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Delete clip' }))
+    const removed = useStore.getState().clips[0]!.id
+    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Remove clip' }))
     expect(durations()).toEqual(['10s'])
     // Its thumbnail was still loading
-    expect(cancelThumbnail).toHaveBeenCalledWith(deleted)
+    expect(cancelThumbnail).toHaveBeenCalledWith(removed)
     expect(useStore.getState().clips).toHaveLength(1)
     expect(Object.keys(useStore.getState().thumbnails)).toEqual([useStore.getState().clips[0]!.id])
   })
@@ -529,12 +529,12 @@ describe('App', () => {
       expect(bar()).toHaveTextContent('Checking source formats')
       expect(barButton('Export')).toBeDisabled()
 
-      act(() => pushProgress({ phase: 'trimming', clipIndex: 1 }))
+      act(() => pushProgress({ status: 'cutting-clips', clipIndex: 1 }))
       expect(bar()).toHaveTextContent('Cutting clip 2 of 2 (first.mp4)')
-      act(() => pushProgress({ phase: 'concatenating' }))
+      act(() => pushProgress({ status: 'joining-clips' }))
       expect(bar()).toHaveTextContent('Joining 2 clips')
 
-      result.resolve({ status: 'success', outputPath: OUT })
+      result.resolve({ kind: 'success', outputPath: OUT })
       await settle()
       expect(bar()).toHaveClass('export-bar--success')
       expect(bar()).toHaveTextContent('Export complete')
@@ -559,7 +559,7 @@ describe('App', () => {
         exportVideo.mock.lastCall![0].clips.map((clip) => clip.sourceFile)
 
       saveFile.mockResolvedValueOnce(OUT)
-      exportVideo.mockResolvedValueOnce({ status: 'success', outputPath: OUT })
+      exportVideo.mockResolvedValueOnce({ kind: 'success', outputPath: OUT })
       fireEvent.click(barButton('Export'))
       await settle()
       expect(saveFile).toHaveBeenCalledExactlyOnceWith(FIRST)
@@ -574,7 +574,7 @@ describe('App', () => {
       fireEvent.click(barButton('Dismiss'))
       fireEvent.click(within(cards()[1]!).getByRole('button', { name: 'Move clip left' }))
       saveFile.mockResolvedValueOnce(OUT)
-      exportVideo.mockResolvedValueOnce({ status: 'success', outputPath: OUT })
+      exportVideo.mockResolvedValueOnce({ kind: 'success', outputPath: OUT })
       fireEvent.click(barButton('Export'))
       await settle()
       expect(saveFile).toHaveBeenLastCalledWith(SECOND)
@@ -596,7 +596,7 @@ describe('App', () => {
       expect(barButton('Export')).toBeDisabled()
       expect(cancelExport).toHaveBeenCalledTimes(1)
 
-      result.resolve({ status: 'cancelled' })
+      result.resolve({ kind: 'cancelled' })
       await settle()
       expect(bar()).toHaveTextContent('2 clips · 25s · first.mp4')
     })

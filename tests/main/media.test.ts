@@ -6,7 +6,7 @@ import { join } from 'path'
 import type { AbsolutePath } from '../../src/shared/types'
 import { toMediaUrl } from '../../src/shared/media'
 import { handleMediaRequest, parseRange } from '../../src/main/media'
-import { allowFile, resetOpenedFiles } from '../../src/main/openedFiles'
+import { allowOpenedPath, resetOpenedFiles } from '../../src/main/openedFiles'
 import { toAbsolutePath } from '../../src/main/paths'
 
 // The real module is the path to the Electron binary; only scheme registration
@@ -95,7 +95,7 @@ describe('handleMediaRequest', () => {
   }
 
   it('sends the whole file with no Range', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     const response = await get(toMediaUrl(video))
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Length')).toBe('100')
@@ -106,7 +106,7 @@ describe('handleMediaRequest', () => {
   })
 
   it('sends a range to the end', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     const response = await get(toMediaUrl(video), 'bytes=0-')
     expect(response.status).toBe(206)
     expect(response.headers.get('Content-Range')).toBe('bytes 0-99/100')
@@ -117,7 +117,7 @@ describe('handleMediaRequest', () => {
   })
 
   it('sends a middle range', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     const response = await get(toMediaUrl(video), 'bytes=10-19')
     expect(response.status).toBe(206)
     expect(response.headers.get('Content-Range')).toBe('bytes 10-19/100')
@@ -126,7 +126,7 @@ describe('handleMediaRequest', () => {
   })
 
   it('sends a suffix range', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     const response = await get(toMediaUrl(video), 'bytes=-5')
     expect(response.status).toBe(206)
     expect(response.headers.get('Content-Range')).toBe('bytes 95-99/100')
@@ -135,7 +135,7 @@ describe('handleMediaRequest', () => {
   })
 
   it('answers an unsatisfiable range with 416 and no body', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     const response = await get(toMediaUrl(video), 'bytes=100-')
     expect(response.status).toBe(416)
     expect(response.headers.get('Content-Range')).toBe('bytes */100')
@@ -143,25 +143,25 @@ describe('handleMediaRequest', () => {
   })
 
   it('refuses a file that was not opened', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     expect((await get(toMediaUrl(other))).status).toBe(403)
   })
 
   it('refuses a path that climbs out of an allowed folder', async () => {
     const allowedDir = toAbsolutePath(join(dir, 'allowed'))!
-    allowFile(allowedDir)
-    allowFile(video)
+    allowOpenedPath(allowedDir)
+    allowOpenedPath(video)
     const climbing = `${allowedDir}/../secret.txt`
     expect((await get(`media://local/${encodeURIComponent(climbing)}`)).status).toBe(403)
   })
 
   it('returns 404 for another host', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     expect((await get(`media://elsewhere/${encodeURIComponent(video)}`)).status).toBe(404)
   })
 
   it('returns 404 for more than one path segment', async () => {
-    allowFile(video)
+    allowOpenedPath(video)
     expect((await get(`media://local/a/${encodeURIComponent(video)}`)).status).toBe(404)
   })
 
@@ -172,19 +172,19 @@ describe('handleMediaRequest', () => {
   it('returns 404 for an allowed file that has since been deleted', async () => {
     const gone = toAbsolutePath(join(dir, 'gone.mp4'))!
     writeFileSync(gone, 'x')
-    allowFile(gone)
+    allowOpenedPath(gone)
     rmSync(gone)
     expect((await get(toMediaUrl(gone))).status).toBe(404)
   })
 
   it('returns 404 for an allowed path that is a folder, not a file', async () => {
     const folder = toAbsolutePath(join(dir, 'allowed'))!
-    allowFile(folder)
+    allowOpenedPath(folder)
     expect((await get(toMediaUrl(folder))).status).toBe(404)
   })
 
   it('sends application/octet-stream for an unknown extension', async () => {
-    allowFile(other)
+    allowOpenedPath(other)
     const response = await get(toMediaUrl(other))
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toBe('application/octet-stream')

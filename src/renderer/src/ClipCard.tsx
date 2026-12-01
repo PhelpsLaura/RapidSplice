@@ -12,7 +12,7 @@ interface Props {
   isFirst: boolean
   isLast: boolean
   // Called with the card's own clip id. Pass functions that don't change
-  // between renders (the store's actions): the card is memoised, so with
+  // between renders (the store's actions): the card is memoized, so with
   // stable props it re-renders only when its clip, thumbnail or position does.
   onMove: (id: ClipId, direction: Direction) => void
   onRemove: (id: ClipId) => void
@@ -54,8 +54,8 @@ const ClipCard = memo(function ClipCard({
           <span aria-hidden="true">→</span>
         </button>
         <button
-          className="clip-btn-delete"
-          aria-label="Delete clip"
+          className="clip-btn-remove"
+          aria-label="Remove clip"
           onClick={() => onRemove(clip.id)}
         >
           <span aria-hidden="true">✕</span>

@@ -6,8 +6,8 @@ import {
   type SaveDialogOptions
 } from 'electron'
 import type { AbsolutePath } from '../shared/types'
-import { allowOutput } from './exportOutputs'
-import { allowFile, isAllowed } from './openedFiles'
+import { allowExportToPath } from './exportOutputs'
+import { allowOpenedPath, openedPathIsAllowed } from './openedFiles'
 import { toAbsolutePath } from './paths'
 
 const OPEN_VIDEO_OPTIONS: OpenDialogOptions = {
@@ -33,7 +33,7 @@ export async function showOpenVideoDialog(
 
     const path = toAbsolutePath(chosen)
     if (path === null) return null
-    allowFile(path)
+    allowOpenedPath(path)
     return path
   } catch (e) {
     console.error('open dialog failed', e)
@@ -52,15 +52,15 @@ export function saveVideoDialogOptions(sourceArg: unknown): SaveDialogOptions {
     properties: ['createDirectory', 'showOverwriteConfirmation']
   }
   const source = typeof sourceArg === 'string' ? toAbsolutePath(sourceArg) : null
-  if (source === null || !isAllowed(source)) return options
+  if (source === null || !openedPathIsAllowed(source)) return options
 
-  const ext = extname(source)
-  const name = basename(source, ext)
+  const extension = extname(source)
+  const name = basename(source, extension)
   return {
     ...options,
-    defaultPath: join(dirname(source), `${name}-edited${ext}`),
+    defaultPath: join(dirname(source), `${name}-edited${extension}`),
     // A file with no extension gets no filter; an empty list would hide every file
-    ...(ext === '' ? {} : { filters: [{ name: 'Video', extensions: [ext.slice(1)] }] })
+    ...(extension === '' ? {} : { filters: [{ name: 'Video', extensions: [extension.slice(1)] }] })
   }
 }
 
@@ -80,7 +80,7 @@ export async function showSaveVideoDialog(
 
     const path = toAbsolutePath(result.filePath)
     if (path === null) return null
-    allowOutput(path)
+    allowExportToPath(path)
     return path
   } catch (e) {
     console.error('save dialog failed', e)
