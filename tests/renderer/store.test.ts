@@ -528,7 +528,7 @@ describe('export', () => {
   const CLIP_A: Clip = { id: 'a' as ClipId, sourceFile: A, startTime: 1, endTime: 2 }
   const CLIP_B: Clip = { id: 'b' as ClipId, sourceFile: B, startTime: 3, endTime: 5 }
   const FAILURE: ExportFailure = {
-    reason: 'ffmpeg error while joining clips',
+    reason: "ffmpeg couldn't join the clips.",
     detail: 'Non-monotonous DTS',
     tempDir: '/tmp/rapidsplice-x' as AbsolutePath
   }

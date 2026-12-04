@@ -841,7 +841,7 @@ body {
 }
 .modal {
   width: 420px;
-  /* In a small window the modal scrolls, so Check again stays reachable */
+  /* In a small window the modal scrolls, so Check Again stays reachable */
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -938,7 +938,6 @@ body {
 .install-label {
   font-size: 10px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--accent);
 }

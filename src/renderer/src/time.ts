@@ -41,7 +41,7 @@ export function formatDuration(duration: number): string {
   if (!Number.isFinite(duration)) return '0s'
   const total = Math.round(Math.abs(duration))
   const { hours, minutes, seconds } = splitSeconds(total)
-  const sign = duration < 0 && total > 0 ? '−' : ''
+  const sign = duration < 0 && total > 0 ? '\u2212' : ''
   if (hours > 0) return `${sign}${hours}h ${minutes}m ${seconds}s`
   if (minutes > 0) return `${sign}${minutes}m ${seconds}s`
   return `${sign}${seconds}s`

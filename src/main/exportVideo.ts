@@ -486,7 +486,7 @@ async function runSteps(
   const clash = await findSourceAtOutput(outputPath, sources)
   if (clash !== null) {
     return exportError(
-      `Can't export over a source recording: ${basename(clash)}. Choose a different file name.`
+      `Can't export over a source file: ${basename(clash)}. Choose a different file name.`
     )
   }
 
@@ -527,7 +527,7 @@ async function runSteps(
     if (signal.aborted || outcome.kind === 'cancelled') return cancel()
     if (!succeeded(outcome)) {
       return fail(
-        `ffmpeg error while cutting clip ${i + 1} of ${clips.length}`,
+        `ffmpeg couldn't cut clip ${i + 1} of ${clips.length}.`,
         outcomeDetail('ffmpeg', outcome)
       )
     }
@@ -542,7 +542,7 @@ async function runSteps(
     const outcome = await runProcess('ffmpeg', joinArgs(listPath, partialPath), { signal }).done
     if (signal.aborted || outcome.kind === 'cancelled') return cancel()
     if (!succeeded(outcome)) {
-      return fail('ffmpeg error while joining clips', outcomeDetail('ffmpeg', outcome))
+      return fail("ffmpeg couldn't join the clips.", outcomeDetail('ffmpeg', outcome))
     }
   }
 

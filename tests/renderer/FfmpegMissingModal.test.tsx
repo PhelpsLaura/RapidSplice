@@ -81,14 +81,14 @@ describe('FfmpegMissingModal', () => {
     expect(screen.getByText('Install on macOS')).toBeInTheDocument()
     expect(screen.getByText('brew install ffmpeg')).toBeInTheDocument()
     expect(
-      screen.getByText('Requires Homebrew (brew.sh). Other options: ffmpeg.org/download')
+      screen.getByText('Requires Homebrew (brew.sh). Other options: ffmpeg.org/download.')
     ).toBeInTheDocument()
   })
 
   it('shows only the download pointer as the note on a platform without one', () => {
     renderModal(bothMissing, 'win32')
     expect(screen.getByText('winget install --id Gyan.FFmpeg -e')).toBeInTheDocument()
-    expect(screen.getByText('Other options: ffmpeg.org/download')).toBeInTheDocument()
+    expect(screen.getByText('Other options: ffmpeg.org/download.')).toBeInTheDocument()
   })
 
   it('shows the download line instead of an install box for another platform', () => {
@@ -106,33 +106,33 @@ describe('FfmpegMissingModal', () => {
     expect(screen.getByText('✕')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('focuses Check again on open', () => {
+  it('focuses Check Again on open', () => {
     renderModal()
-    expect(screen.getByRole('button', { name: 'Check again' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Check Again' })).toHaveFocus()
   })
 
-  it('disables Check again and reads Checking until the re-check resolves', async () => {
+  it('disables Check Again and reads Checking… until the re-check resolves', async () => {
     const check = deferred()
     const onCheckAgain = vi.fn(() => check.promise)
     renderModal(bothMissing, 'darwin', onCheckAgain)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
     expect(onCheckAgain).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Checking' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled()
 
     await act(async () => check.resolve())
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Check Again' })).toBeEnabled()
   })
 
-  it('re-enables Check again when the re-check rejects', async () => {
+  it('re-enables Check Again when the re-check rejects', async () => {
     const check = deferred()
     renderModal(bothMissing, 'darwin', () => check.promise)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
-    expect(screen.getByRole('button', { name: 'Checking' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled()
 
     await act(async () => check.reject(new Error('IPC failed')))
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Check Again' })).toBeEnabled()
   })
 
   // Guards against a close handler being added

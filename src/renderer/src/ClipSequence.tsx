@@ -59,7 +59,7 @@ function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
         ))}
         <div className="clip-card-add">
           <div className="clip-card-add-icon">+</div>
-          Mark in/out above and press Add Clip
+          Mark In and Out above and press Add Clip
         </div>
       </div>
     </div>

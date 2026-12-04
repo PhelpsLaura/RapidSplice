@@ -43,7 +43,7 @@ describe('showOpenVideoDialog', () => {
       properties: ['openFile'],
       filters: [
         { name: 'Videos', extensions: ['mp4', 'mov', 'm4v', 'mkv', 'webm'] },
-        { name: 'All Files', extensions: ['*'] }
+        { name: 'All files', extensions: ['*'] }
       ]
     })
   })
@@ -85,7 +85,7 @@ describe('showOpenVideoDialog', () => {
 describe('showSaveVideoDialog', () => {
   const SOURCE = resolve('/Users/me/Movies/recording.mp4') as AbsolutePath
   const BASE = {
-    title: 'Export video',
+    title: 'Export Video',
     buttonLabel: 'Export',
     properties: ['createDirectory', 'showOverwriteConfirmation']
   }

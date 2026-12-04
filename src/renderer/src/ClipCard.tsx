@@ -39,7 +39,7 @@ const ClipCard = memo(function ClipCard({
       <div className="clip-actions">
         <button
           className="clip-btn"
-          aria-label="Move clip left"
+          aria-label="Move Clip Left"
           disabled={isFirst}
           onClick={() => onMove(clip.id, -1)}
         >
@@ -47,7 +47,7 @@ const ClipCard = memo(function ClipCard({
         </button>
         <button
           className="clip-btn"
-          aria-label="Move clip right"
+          aria-label="Move Clip Right"
           disabled={isLast}
           onClick={() => onMove(clip.id, 1)}
         >
@@ -55,7 +55,7 @@ const ClipCard = memo(function ClipCard({
         </button>
         <button
           className="clip-btn-remove"
-          aria-label="Remove clip"
+          aria-label="Remove Clip"
           onClick={() => onRemove(clip.id)}
         >
           <span aria-hidden="true">✕</span>
@@ -74,9 +74,9 @@ function ClipThumb({
 }): React.JSX.Element {
   switch (thumbnail.status) {
     case 'loading':
-      return <div className="clip-thumb clip-thumb--loading">loading…</div>
+      return <div className="clip-thumb clip-thumb--loading">Loading…</div>
     case 'failed':
-      return <div className="clip-thumb">no thumb</div>
+      return <div className="clip-thumb">No thumbnail available</div>
     case 'ready':
       return (
         <div className="clip-thumb clip-thumb--loaded">

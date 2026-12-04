@@ -44,16 +44,16 @@ function renderCard(options: { thumbnail?: Thumbnail; isFirst?: boolean; isLast?
   return callbacks
 }
 
-const left = (): HTMLElement => screen.getByRole('button', { name: 'Move clip left' })
-const right = (): HTMLElement => screen.getByRole('button', { name: 'Move clip right' })
-const remove = (): HTMLElement => screen.getByRole('button', { name: 'Remove clip' })
+const left = (): HTMLElement => screen.getByRole('button', { name: 'Move Clip Left' })
+const right = (): HTMLElement => screen.getByRole('button', { name: 'Move Clip Right' })
+const remove = (): HTMLElement => screen.getByRole('button', { name: 'Remove Clip' })
 const thumb = (): Element => document.querySelector('.clip-thumb')!
 
 describe('ClipCard', () => {
   it('shows a loading thumbnail', () => {
     renderCard({ thumbnail: { status: 'loading' } })
     expect(thumb()).toHaveClass('clip-thumb--loading')
-    expect(thumb()).toHaveTextContent('loading…')
+    expect(thumb()).toHaveTextContent('Loading…')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
@@ -61,7 +61,7 @@ describe('ClipCard', () => {
     renderCard({ thumbnail: { status: 'failed' } })
     expect(thumb()).not.toHaveClass('clip-thumb--loading')
     expect(thumb()).not.toHaveClass('clip-thumb--loaded')
-    expect(thumb()).toHaveTextContent('no thumb')
+    expect(thumb()).toHaveTextContent('No thumbnail available')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 

@@ -95,19 +95,19 @@ describe('idle', () => {
 
 describe('running', () => {
   it.each([
-    ['null progress', null, 'Checking source formats'],
-    ['checking formats', { status: 'checking-formats' }, 'Checking source formats'],
+    ['null progress', null, 'Checking source formats…'],
+    ['checking formats', { status: 'checking-formats' }, 'Checking source formats…'],
     [
       'the first cut',
       { status: 'cutting-clips', clipIndex: 0 },
-      'Cutting clip 1 of 3 (recording.mp4)'
+      'Cutting clip 1 of 3 (recording.mp4)…'
     ],
     [
       'the second cut',
       { status: 'cutting-clips', clipIndex: 1 },
-      'Cutting clip 2 of 3 (b-roll.mp4)'
+      'Cutting clip 2 of 3 (b-roll.mp4)…'
     ],
-    ['joining clips', { status: 'joining-clips' }, 'Joining 3 clips']
+    ['joining clips', { status: 'joining-clips' }, 'Joining 3 clips…']
   ] as const)('with %s shows the step from the snapshot', (_name, progress, step) => {
     // The live list differs from the snapshot, which is what's shown
     const bar = renderBar({ status: 'running', clips: THREE, progress }, [B])
@@ -183,14 +183,14 @@ describe('error', () => {
   it('shows the reason, the detail box and the temp folder line', () => {
     const bar = renderBar({
       status: 'error',
-      reason: 'ffmpeg error while cutting clip 2 of 3',
+      reason: "ffmpeg couldn't cut clip 2 of 3.",
       detail: 'moov atom not found\nInvalid data found when processing input',
       tempDir: TEMP
     })
     expect(bar).toHaveClass('export-bar--error')
     expect(bar.querySelector('.export-icon')).toHaveTextContent('!')
     expect(bar.querySelector('strong')).toHaveTextContent('Export failed')
-    expect(bar).toHaveTextContent('ffmpeg error while cutting clip 2 of 3')
+    expect(bar).toHaveTextContent("ffmpeg couldn't cut clip 2 of 3.")
     expect(bar.querySelector('.export-error-detail')!.textContent).toBe(
       'moov atom not found\nInvalid data found when processing input'
     )
@@ -202,11 +202,11 @@ describe('error', () => {
   it('shows neither the detail box nor the temp line when both are null', () => {
     const bar = renderBar({
       status: 'error',
-      reason: "Can't export over a source recording: a.mp4. Choose a different file name.",
+      reason: "Can't export over a source file: a.mp4. Choose a different file name.",
       detail: null,
       tempDir: null
     })
-    expect(bar).toHaveTextContent("Can't export over a source recording")
+    expect(bar).toHaveTextContent("Can't export over a source file")
     expect(bar.querySelector('.export-error-detail')).toBeNull()
     expect(bar.querySelector('.export-temp')).toBeNull()
   })

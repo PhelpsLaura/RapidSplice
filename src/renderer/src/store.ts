@@ -91,7 +91,7 @@ function newClipId(): ClipId {
 }
 
 export const useStore = create<EditorState & Actions>()((set, get) => {
-  // Checks can overlap (StrictMode's double mount, Check again during a slow
+  // Checks can overlap (StrictMode's double mount, Check Again during a slow
   // check). A result is stored unless a newer check's result already is, so a
   // slow old check can't overwrite a newer one, but still lands if the newer
   // one fails.

@@ -723,7 +723,7 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1)], a))
     expect(await run.result).toEqual({
       kind: 'error',
-      reason: "Can't export over a source recording: Rec.mp4. Choose a different file name.",
+      reason: "Can't export over a source file: Rec.mp4. Choose a different file name.",
       detail: null,
       tempDir: null
     })
@@ -882,7 +882,7 @@ describe('runExport', () => {
     const result = await run.result
     expect(result).toEqual({
       kind: 'error',
-      reason: 'ffmpeg error while cutting clip 2 of 3',
+      reason: "ffmpeg couldn't cut clip 2 of 3.",
       detail: 'bad cut',
       tempDir: run.files.tempDir
     })
@@ -904,7 +904,7 @@ describe('runExport', () => {
     }
     const run = start(job([clip(a, 0, 1)], out))
     expect(await run.result).toMatchObject({
-      reason: 'ffmpeg error while cutting clip 1 of 1',
+      reason: "ffmpeg couldn't cut clip 1 of 1.",
       detail: 'Could not write header'
     })
     expect(partialFiles()).toEqual([])
@@ -925,7 +925,7 @@ describe('runExport', () => {
     const run = start(job([clip(a, 0, 1), clip(a, 2, 3)], out))
     expect(await run.result).toEqual({
       kind: 'error',
-      reason: 'ffmpeg error while joining clips',
+      reason: "ffmpeg couldn't join the clips.",
       detail: 'Non-monotonous DTS',
       tempDir: run.files.tempDir
     })
@@ -954,7 +954,7 @@ describe('runExport', () => {
       const run = start(job([clip(source('a.mp4'), 0, 1)], output()))
       expect(await run.result).toMatchObject({
         kind: 'error',
-        reason: 'ffmpeg error while cutting clip 1 of 1',
+        reason: "ffmpeg couldn't cut clip 1 of 1.",
         detail
       })
     }

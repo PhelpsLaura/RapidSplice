@@ -82,7 +82,7 @@ describe('ClipSequence', () => {
     const scroll = document.querySelector('.sequence-scroll')!
     expect(scroll.children).toHaveLength(1)
     expect(scroll.firstElementChild).toHaveClass('clip-card-add')
-    expect(scroll.firstElementChild).toHaveTextContent('+Mark in/out above and press Add Clip')
+    expect(scroll.firstElementChild).toHaveTextContent('+Mark In and Out above and press Add Clip')
   })
 
   it('is singular for one clip', () => {
@@ -108,24 +108,24 @@ describe('ClipSequence', () => {
   it('disables ← on the first card and → on the last', () => {
     renderSequence([A, B, C])
     const [first, , last] = cards()
-    expect(within(first!).getByRole('button', { name: 'Move clip left' })).toBeDisabled()
-    expect(within(last!).getByRole('button', { name: 'Move clip right' })).toBeDisabled()
+    expect(within(first!).getByRole('button', { name: 'Move Clip Left' })).toBeDisabled()
+    expect(within(last!).getByRole('button', { name: 'Move Clip Right' })).toBeDisabled()
   })
 
   it('passes the id and direction of the button clicked', () => {
     const { onMove, onRemove } = renderSequence([A, B, C])
     const middle = cards()[1]
-    fireEvent.click(within(middle!).getByRole('button', { name: 'Move clip left' }))
+    fireEvent.click(within(middle!).getByRole('button', { name: 'Move Clip Left' }))
     expect(onMove).toHaveBeenLastCalledWith('b', -1)
-    fireEvent.click(within(middle!).getByRole('button', { name: 'Move clip right' }))
+    fireEvent.click(within(middle!).getByRole('button', { name: 'Move Clip Right' }))
     expect(onMove).toHaveBeenLastCalledWith('b', 1)
-    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'Remove clip' }))
+    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'Remove Clip' }))
     expect(onRemove).toHaveBeenCalledWith('c')
   })
 
   it('treats a missing thumbnail entry as loading', () => {
     render(<ClipSequence clips={[A]} onMove={vi.fn()} onRemove={vi.fn()} />)
-    expect(screen.getByText('loading…')).toBeInTheDocument()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
   })
 
   it("shows each card's thumbnail from the store as it changes", () => {
@@ -135,7 +135,7 @@ describe('ClipSequence', () => {
     )
     const [first, second] = cards()
     expect(within(first!).getByRole('img')).toHaveAttribute('src', 'blob:test-a')
-    expect(second).toHaveTextContent('no thumb')
+    expect(second).toHaveTextContent('No thumbnail available')
   })
 
   it('re-renders only the card whose thumbnail changed', () => {

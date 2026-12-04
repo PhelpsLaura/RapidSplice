@@ -12,8 +12,8 @@ interface Props {
   onAddClip: () => void
 }
 
-const INVALID_RANGE_TOOLTIP = `Out point must be at least ${MIN_CLIP_SECONDS}s after In point`
-const OUT_OF_BOUNDS_TOOLTIP = 'In and Out must be within the video'
+const INVALID_RANGE_TOOLTIP = `Out point must be at least ${MIN_CLIP_SECONDS} seconds after In point.`
+const OUT_OF_BOUNDS_TOOLTIP = 'In and Out must be within the video.'
 const SWAP_LABEL = 'Swap In and Out'
 
 // Disabled (no file) takes precedence over invalid (Out less than 10 ms after
@@ -131,7 +131,7 @@ function MarkButton({
         <span className="mark-btn-time">{formatTimestamp(time)}</span>
       </span>
       <span className="mark-btn-hint">
-        press <kbd>{shortcut}</kbd> to set
+        Press <kbd>{shortcut}</kbd> to set
       </span>
     </button>
   )

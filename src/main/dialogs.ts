@@ -14,7 +14,7 @@ const OPEN_VIDEO_OPTIONS: OpenDialogOptions = {
   properties: ['openFile'],
   filters: [
     { name: 'Videos', extensions: ['mp4', 'mov', 'm4v', 'mkv', 'webm'] },
-    { name: 'All Files', extensions: ['*'] }
+    { name: 'All files', extensions: ['*'] }
   ]
 }
 
@@ -47,7 +47,7 @@ export async function showOpenVideoDialog(
 // dialog at the folder of a file the user opened.
 export function saveVideoDialogOptions(sourceArg: unknown): SaveDialogOptions {
   const options: SaveDialogOptions = {
-    title: 'Export video',
+    title: 'Export Video',
     buttonLabel: 'Export',
     properties: ['createDirectory', 'showOverwriteConfirmation']
   }

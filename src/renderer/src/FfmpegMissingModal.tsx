@@ -17,7 +17,7 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
   // Name ffmpeg unless it was found, so the title never contradicts its row
   const title = result.ffmpeg.found ? 'ffprobe not found' : 'ffmpeg not found'
 
-  // Focus Check again on open, and again after a re-check that still fails:
+  // Focus Check Again on open, and again after a re-check that still fails:
   // Chromium drops focus to <body> when the focused button is disabled
   useEffect(() => {
     if (!checking) buttonRef.current?.focus()
@@ -56,13 +56,13 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
             <span className="install-label">Install on {install.label}</span>
             <span className="install-cmd">{install.command}</span>
             <span className="install-note">
-              {install.note === null ? '' : `${install.note} `}Other options: ffmpeg.org/download
+              {install.note === null ? '' : `${install.note} `}Other options: ffmpeg.org/download.
             </span>
           </div>
         )}
         <p>
-          If “Check again” still fails after installing, quit the app and start it again from a new
-          terminal. A running app keeps the PATH it was launched with.
+          If {'"Check Again"'} still fails after installing, quit the app and start it again from a
+          new terminal. A running app keeps the PATH it was launched with.
         </p>
         <div className="modal-actions">
           <button
@@ -71,7 +71,7 @@ function FfmpegMissingModal({ result, platform, onCheckAgain }: Props): React.JS
             disabled={checking}
             onClick={() => void checkAgain()}
           >
-            {checking ? 'Checking' : 'Check again'}
+            {checking ? 'Checking…' : 'Check Again'}
           </button>
         </div>
       </div>

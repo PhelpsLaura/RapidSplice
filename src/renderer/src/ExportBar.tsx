@@ -11,7 +11,7 @@ interface Props {
 }
 
 // Widens the gap between the bold heading and the text after it
-const GAP = ' '
+const GAP = '\u00a0'
 
 // The distinct source filenames, in the order the clips first use them
 function sourceNames(clips: Clip[]): string {
@@ -37,10 +37,10 @@ function Step({
   clips: NonEmpty<Clip>
   progress: ExportProgress | null
 }): React.JSX.Element {
-  if (progress === null) return <>Checking source formats</>
+  if (progress === null) return <>Checking source formats…</>
   switch (progress.status) {
     case 'checking-formats':
-      return <>Checking source formats</>
+      return <>Checking source formats…</>
     case 'cutting-clips': {
       const clip = clips[progress.clipIndex]
       return (
@@ -49,11 +49,12 @@ function Step({
           {clip !== undefined && (
             <span className="export-step-file"> ({fileName(clip.sourceFile)})</span>
           )}
+          …
         </>
       )
     }
     case 'joining-clips':
-      return <>Joining {clips.length} clips</>
+      return <>Joining {clips.length} clips…</>
     default:
       return assertNever(progress)
   }

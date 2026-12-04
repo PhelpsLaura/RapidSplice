@@ -219,12 +219,12 @@ describe('App', () => {
     expect(document.querySelector('[inert]')).toBeNull()
   })
 
-  it('shows the open modal when Check again succeeds', async () => {
+  it('shows the open modal when Check Again succeeds', async () => {
     checkFfmpeg.mockResolvedValueOnce(ffmpegMissing).mockResolvedValueOnce(bothFound)
     render(<App />)
     await checkFinished()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
     await waitFor(() => expect(openModal()).toBeInTheDocument())
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
@@ -393,7 +393,7 @@ describe('App', () => {
     fireEvent.keyDown(window, { key: 'i' })
     expect(addClipButton()).toBeDisabled()
     expect(screen.getByRole('tooltip')).toHaveTextContent(
-      'Out point must be at least 0.01s after In point'
+      'Out point must be at least 0.01 seconds after In point.'
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Swap In and Out' }))
@@ -422,7 +422,7 @@ describe('App', () => {
     addClipAt(12, 50)
     expect(requestThumbnail).toHaveBeenCalledWith(useStore.getState().clips[0]!.id, FIRST, 12)
     expect(cards()).toHaveLength(1)
-    expect(within(cards()[0]!).getByText('loading…')).toBeInTheDocument()
+    expect(within(cards()[0]!).getByText('Loading…')).toBeInTheDocument()
     expect(document.querySelector('.sequence-count')).toHaveTextContent('1 clip · 38s total')
 
     thumbnail.resolve(JPEG)
@@ -443,11 +443,11 @@ describe('App', () => {
       cards().map((card) => card.querySelector('.clip-duration')?.textContent ?? '')
     expect(durations()).toEqual(['10s', '15s'])
 
-    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Move clip right' }))
+    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Move Clip Right' }))
     expect(durations()).toEqual(['15s', '10s'])
 
     const removed = useStore.getState().clips[0]!.id
-    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Remove clip' }))
+    fireEvent.click(within(cards()[0]!).getByRole('button', { name: 'Remove Clip' }))
     expect(durations()).toEqual(['10s'])
     // Its thumbnail was still loading
     expect(cancelThumbnail).toHaveBeenCalledWith(removed)
@@ -526,13 +526,13 @@ describe('App', () => {
       fireEvent.click(barButton('Export'))
       await settle()
       expect(bar()).toHaveClass('export-bar--running')
-      expect(bar()).toHaveTextContent('Checking source formats')
+      expect(bar()).toHaveTextContent('Checking source formats…')
       expect(barButton('Export')).toBeDisabled()
 
       act(() => pushProgress({ status: 'cutting-clips', clipIndex: 1 }))
-      expect(bar()).toHaveTextContent('Cutting clip 2 of 2 (first.mp4)')
+      expect(bar()).toHaveTextContent('Cutting clip 2 of 2 (first.mp4)…')
       act(() => pushProgress({ status: 'joining-clips' }))
-      expect(bar()).toHaveTextContent('Joining 2 clips')
+      expect(bar()).toHaveTextContent('Joining 2 clips…')
 
       result.resolve({ kind: 'success', outputPath: OUT })
       await settle()
@@ -572,7 +572,7 @@ describe('App', () => {
       ])
 
       fireEvent.click(barButton('Dismiss'))
-      fireEvent.click(within(cards()[1]!).getByRole('button', { name: 'Move clip left' }))
+      fireEvent.click(within(cards()[1]!).getByRole('button', { name: 'Move Clip Left' }))
       saveFile.mockResolvedValueOnce(OUT)
       exportVideo.mockResolvedValueOnce({ kind: 'success', outputPath: OUT })
       fireEvent.click(barButton('Export'))

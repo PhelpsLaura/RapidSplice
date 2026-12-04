@@ -3,8 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import MarkControls from '../../src/renderer/src/MarkControls'
 import type { Marks } from '../../src/renderer/src/marks'
 
-const TOOLTIP = 'Out point must be at least 0.01s after In point'
-const BOUNDS_TOOLTIP = 'In and Out must be within the video'
+const TOOLTIP = 'Out point must be at least 0.01 seconds after In point.'
+const BOUNDS_TOOLTIP = 'In and Out must be within the video.'
 
 // React reports act() warnings through console.error; fail on any of them
 let consoleError: MockInstance<typeof console.error>
@@ -80,7 +80,7 @@ describe('MarkControls', () => {
     expect(inButton()).toHaveClass('invalid')
     expect(outButton()).toHaveClass('invalid')
     expect(badge()).toHaveClass('invalid')
-    expect(badge()).toHaveTextContent(/^−38s$/)
+    expect(badge()).toHaveTextContent(/^\u221238s$/)
     expect(addClip()).toBeDisabled()
 
     const tooltip = screen.getByRole('tooltip')
@@ -140,8 +140,8 @@ describe('MarkControls', () => {
 
   it('shows both shortcut hints', () => {
     renderControls({ inPoint: 0, outPoint: 10 })
-    expect(inButton()).toHaveTextContent('press I to set')
-    expect(outButton()).toHaveTextContent('press O to set')
+    expect(inButton()).toHaveTextContent('Press I to set')
+    expect(outButton()).toHaveTextContent('Press O to set')
     expect(inButton()).toHaveAttribute('aria-keyshortcuts', 'I')
     expect(outButton()).toHaveAttribute('aria-keyshortcuts', 'O')
   })
