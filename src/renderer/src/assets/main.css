@@ -92,17 +92,12 @@ body {
   opacity: 0.38;
   cursor: not-allowed;
 }
-/* Desktop apps keep the arrow cursor over buttons (hence cursor: default) and
-   show they're clickable by darkening on hover. A filter rather than a hover
-   color per button, so every button style darkens the same way. */
 .btn:hover:not(:disabled),
 .mark-btn:hover:not(:disabled),
 .clip-btn:hover:not(:disabled),
 .clip-btn-remove:hover:not(:disabled) {
   filter: brightness(0.92);
 }
-/* Darker still while pressed, so a click shows at once even when what it
-   starts (like the open dialog) takes a moment to appear */
 .btn:active:not(:disabled),
 .mark-btn:active:not(:disabled),
 .clip-btn:active:not(:disabled),
@@ -119,7 +114,6 @@ body {
 }
 
 /* ── App layout ── */
-/* Fills the window; the player takes everything below the toolbar */
 .app {
   height: 100vh;
   display: flex;
@@ -197,7 +191,9 @@ body {
   border-radius: 4px;
 }
 
-/* Scrubber. The region box must sit between the track and the playhead, but
+/* Scrubber */
+
+/* The region box must sit between the track and the playhead, but
    the playhead is the range input's thumb, so the track, fill and region are
    drawn in .scrubber-layers underneath, and the input's own track is
    transparent. The layers take no pointer events, so the input still gets
@@ -210,15 +206,16 @@ body {
    center, and the playhead overhangs both ends of the track. */
 .scrubber-wrap {
   --thumb-size: 14px;
+  --region-label-room: 17px;
   flex-shrink: 0;
   position: relative;
   /* Room for the region labels, reserved even with no file so nothing moves
      when one is opened */
-  padding-top: 17px;
+  padding-top: var(--region-label-room);
 }
 .scrubber-layers {
   position: absolute;
-  top: 17px;
+  top: var(--region-label-room);
   left: calc(var(--thumb-size) / 2);
   right: calc(var(--thumb-size) / 2);
   height: var(--thumb-size);
@@ -258,9 +255,8 @@ body {
   background: var(--region-invalid-fill);
   border-color: var(--danger);
 }
-/* 20px above the track, centered on its own point */
 .scrubber-region-label {
-  top: -17px;
+  top: calc(-1 * var(--region-label-room));
   font-size: 9px;
   font-weight: 600;
   line-height: 11px;
@@ -319,8 +315,7 @@ body {
   background: transparent;
   color: var(--text-muted);
 }
-/* A transparent button has nothing to darken, so it gains a background, as
-   toolbar buttons in Finder do */
+/* A transparent button has nothing to darken, so it gains a background */
 .btn-ghost:hover:not(:disabled) {
   filter: none;
   background: var(--placeholder-bg);
@@ -354,8 +349,9 @@ body {
   flex: 1;
 }
 
-/* Mark buttons (In / Out). The valid style is the base; .invalid is Out less
-   than 10 ms after In. */
+/* Mark buttons (In / Out) */
+
+/* The valid style is the base; .invalid is set when canAddClip fails. */
 .mark-btn {
   display: flex;
   flex-direction: column;
@@ -419,7 +415,8 @@ body {
   color: var(--text-muted);
 }
 
-/* Swap button between In and Out. The slot keeps its space while it's empty. */
+/* Swap button between In and Out */
+
 .swap-slot {
   flex-shrink: 0;
   width: 28px;
@@ -437,7 +434,9 @@ body {
   background: var(--card-bg);
 }
 
-/* Duration badge: neutral when valid or with no file */
+/* Duration badge */
+
+/* Neutral when valid or with no file */
 .clip-duration-badge {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -460,8 +459,10 @@ body {
   border-color: var(--danger-border-soft);
 }
 
-/* Tooltip, shown on hovering the wrapper. It's only rendered while Add Clip
-   is disabled for an invalid range. */
+/* Tooltip */
+
+/* Shown on hovering the wrapper. It's only rendered while Add Clip is
+   disabled for an invalid range. */
 .tooltip-wrap {
   position: relative;
   display: inline-block;
@@ -497,8 +498,7 @@ body {
 }
 
 /* ── Clip sequence ── */
-/* Dusk blue dark is the ambient gradient's base color. Fixed height, so the
-   player takes the remaining height. */
+/* Dusk blue dark is the ambient gradient's base color. */
 .sequence-section {
   flex: none;
   background: var(--dusk-blue-dark);
@@ -508,8 +508,9 @@ body {
   border-bottom: 1px solid var(--dusk-blue-deeper);
   padding: 12px 16px;
 }
-/* Ambient gradient: a layer 3× the row's width slides back and forth.
-   Animating transform keeps it on the GPU, avoiding per-frame repaints. */
+/* Ambient gradient */
+
+/* A layer 3× the row's width slides back and forth. */
 .sequence-section::before {
   content: '';
   position: absolute;
@@ -565,10 +566,9 @@ body {
 .sequence-scroll {
   /* A card's height, worked out from its parts so the placeholder can match
      it and the row is the same height with or without clips: the thumbnail
-     (16:9 of the 138px inside the padding) plus 95px of padding and border
-     (22), filename (14), duration badge (17), buttons (22 plus 2 above) and
-     the three 6px gaps (18). */
-  --clip-card-height: calc((160px - 22px) * 9 / 16 + 95px);
+     (16:9 of the 138px inside the padding), padding and border, filename,
+     duration badge, buttons (22 plus 2 above) and the three 6px gaps. */
+  --clip-card-height: calc((160px - 22px) * 9 / 16 + 22px + 14px + 17px + 24px + 18px);
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -614,7 +614,6 @@ body {
 .clip-thumb img {
   width: 100%;
   height: 100%;
-  /* Letterboxed on video black, so a frame that isn't 16:9 is shown whole */
   object-fit: contain;
   border-radius: 3px;
 }
@@ -664,7 +663,7 @@ body {
   color: var(--danger);
 }
 
-/* A prompt only. Transparent, so the row shows through. */
+/* A prompt only. */
 .clip-card-add {
   flex-shrink: 0;
   width: 120px;
@@ -689,11 +688,8 @@ body {
 }
 
 /* ── Export bar ── */
-/* Fixed height, so the player gives up the height it needs.
-   Idle, running, cancelling and success share one height, success's: a 2px
-   top edge (transparent in idle), 8px padding above and below, and two 16px
-   lines with a 4px gap. 54px in all. This keeps the player's size steady as an
-   export goes from idle to running to success. The error state has its own
+/* Idle, running, cancelling and success share one height, success's, so the
+   player's size stays steady during an export. The error state has its own
    spacing and grows when it has a detail box or a temp folder line. */
 .export-bar {
   flex: none;
@@ -772,7 +768,9 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Running and cancelling: a dusk blue top edge marks the bar as active */
+/* Running and cancelling */
+
+/* A dusk blue top edge marks the bar as active */
 .export-bar--running {
   border-top-color: var(--dusk-blue);
 }
@@ -780,7 +778,9 @@ body {
   color: var(--dusk-blue);
 }
 
-/* Success. The palette has no green, so success uses dusk blue. */
+/* Success */
+
+/* The palette has no green, so success uses dusk blue. */
 .export-bar--success {
   background: var(--dusk-blue-tint);
   border-top-color: var(--dusk-blue);
@@ -797,7 +797,8 @@ body {
 }
 
 /* Error */
-/* Top-aligned, since it grows with the detail box. At least 60px tall. */
+
+/* Top-aligned, since it grows with the detail box. */
 .export-bar--error {
   min-height: calc(2px + 10px + 16px + 6px + 16px + 10px);
   padding: 10px 16px;
@@ -812,8 +813,6 @@ body {
 .export-bar--error .export-status strong {
   color: var(--danger);
 }
-/* ffmpeg's lines keep their layout and the mismatch columns stay aligned, so
-   the box scrolls both ways instead of wrapping */
 .export-error-detail {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -829,7 +828,6 @@ body {
 }
 
 /* ── Modal ── */
-/* Fixed, so it covers the window whatever the layout */
 .modal-backdrop {
   position: fixed;
   inset: 0;

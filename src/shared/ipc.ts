@@ -4,9 +4,8 @@ import type { ElectronAPI } from './types'
 // `onExportProgress` and `platform` itself.
 export type InvokeMethod = Exclude<keyof ElectronAPI, 'onExportProgress' | 'platform'>
 
-// Each channel's arguments and result come from ElectronAPI, so the preload,
-// main and the renderer's types can't drift apart. Arguments go over IPC in
-// the same order as the method's parameters.
+// Each channel's arguments and result come from ElectronAPI. Arguments go
+// over IPC in the same order as the method's parameters.
 export type InvokeArgs<M extends InvokeMethod> = Parameters<ElectronAPI[M]>
 export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<ElectronAPI[M]>>
 

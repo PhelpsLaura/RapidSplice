@@ -11,7 +11,6 @@ interface ShortcutActions {
 // listener is detached, so every key keeps its default behavior there, such as
 // `Space` pressing the focused button.
 export function usePlaybackShortcuts(enabled: boolean, actions: ShortcutActions): void {
-  // Always the latest callbacks, without re-attaching the listener each render
   const togglePlay = useEffectEvent(actions.togglePlay)
   const markIn = useEffectEvent(actions.markIn)
   const markOut = useEffectEvent(actions.markOut)

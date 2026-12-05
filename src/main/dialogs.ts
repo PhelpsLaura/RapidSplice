@@ -18,8 +18,8 @@ const OPEN_VIDEO_OPTIONS: OpenDialogOptions = {
   ]
 }
 
-// The native open dialog, as a sheet on `window` on macOS. Returns the chosen
-// path, now allowed over `media://`, or null when cancelled or invalid.
+// The native open dialog. Returns the chosen path, now allowed over `media://`,
+// or null when cancelled or invalid.
 export async function showOpenVideoDialog(
   window: BrowserWindow | null
 ): Promise<AbsolutePath | null> {
@@ -56,16 +56,18 @@ export function saveVideoDialogOptions(sourceArg: unknown): SaveDialogOptions {
 
   const extension = extname(source)
   const name = basename(source, extension)
+  // An empty list would hide every file
+  const filter =
+    extension === '' ? {} : { filters: [{ name: 'Video', extensions: [extension.slice(1)] }] }
   return {
     ...options,
     defaultPath: join(dirname(source), `${name}-edited${extension}`),
-    // A file with no extension gets no filter; an empty list would hide every file
-    ...(extension === '' ? {} : { filters: [{ name: 'Video', extensions: [extension.slice(1)] }] })
+    ...filter
   }
 }
 
-// The native save dialog, as a sheet on `window` on macOS. Returns the chosen
-// path, now allowed as an export output, or null when cancelled or invalid.
+// The native save dialog. Returns the chosen path, now allowed as an export
+// output, or null when cancelled or invalid.
 export async function showSaveVideoDialog(
   window: BrowserWindow | null,
   sourceArg: unknown

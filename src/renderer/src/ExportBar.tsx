@@ -6,14 +6,14 @@ import { useStore, type ExportState } from './store'
 import { formatDuration } from './time'
 
 interface Props {
-  clips: Clip[] // the live clip list, for the idle summary
+  // The live clip list, for the idle summary
+  clips: Clip[]
   platform: NodeJS.Platform
 }
 
 // Widens the gap between the bold heading and the text after it
 const GAP = '\u00a0'
 
-// The distinct source filenames, in the order the clips first use them
 function sourceNames(clips: Clip[]): string {
   return [...new Set(clips.map((c) => fileName(c.sourceFile)))].join(', ')
 }
@@ -61,7 +61,7 @@ function Step({
 }
 
 // The bar below the clip row. It reads `export` from the store itself, so a
-// progress event re-renders only the bar, not App or the player.
+// progress event re-renders only the bar.
 function ExportBar({ clips, platform }: Props): React.JSX.Element {
   const state: ExportState = useStore((s) => s.export)
   const startExport = useStore((s) => s.startExport)

@@ -45,7 +45,6 @@ export function cancelWorkOnUnload(sender: WebContents): void {
 }
 
 const handlers: Handlers = {
-  // The window that asked, so the dialog is a sheet on it on macOS
   openFile: (_args, event) => showOpenVideoDialog(BrowserWindow.fromWebContents(event.sender)),
 
   // The first clip's source, which the dialog checks before using

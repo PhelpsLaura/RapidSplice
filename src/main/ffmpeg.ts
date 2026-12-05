@@ -13,15 +13,16 @@ export const CHECK_TIMEOUT_MS = 10_000
 // Homebrew on Intel (and manual installs), then MacPorts
 const MAC_INSTALL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
 
-// `path` with MAC_INSTALL_DIRS appended. An app
-// launched from Finder or the Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin),
-// which has none of them. Appended, so a folder the user put first still wins.
+// `path` with MAC_INSTALL_DIRS appended. An app launched from Finder or the
+// Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin), which has none of
+// them. Appended, so a folder the user put first still wins.
 export function withMacInstallDirs(path: string | undefined): string {
   const dirs = (path ?? '').split(':').filter((dir) => dir !== '')
   const missing = MAC_INSTALL_DIRS.filter((dir) => !dirs.includes(dir))
   return [...dirs, ...missing].join(':')
 }
 
+// -version: prints the version and build configuration, then exits
 export async function checkFfmpeg(): Promise<FfmpegCheckResult> {
   const [ffmpeg, ffprobe] = await Promise.all([
     runProcess('ffmpeg', ['-version'], { timeoutMs: CHECK_TIMEOUT_MS }).done,
@@ -56,14 +57,24 @@ export function ffmpegSeconds(seconds: number): string {
 // take longer. Counted from when ffmpeg starts.
 export const THUMBNAIL_TIMEOUT_MS = 15_000
 
-// At most this many thumbnail extractions run at once; the rest wait in order
 export const THUMBNAIL_CONCURRENCY = 2
 
 // The frame at `time` as a 320px-wide JPEG, or null if anything went wrong
 // or `signal` aborted (which kills ffmpeg).
-//   -loglevel error: keeps the collected stderr tail small.
+//   -nostdin: never reads stdin for interactive commands.
+//   -loglevel error: writes only errors to stderr, which keeps the collected
+//     stderr tail small.
+//   -ss <time> before -i: seeks the input to the keyframe at or before `time`,
+//     then decodes up to `time`.
+//   -i <sourceFile>: the input.
+//   -frames:v 1: stops after one video frame.
+//   -vf scale=320:-1: scales to 320px wide, with the height that keeps the
+//     aspect ratio.
 //   reset_sar=1: uses the display aspect ratio, so a non-square-pixel source
 //     isn't squashed (<img> ignores the JPEG's sample aspect ratio).
+//   -f image2pipe: writes the image as a bare stream, with no file name.
+//   -c:v mjpeg: encodes the frame as JPEG.
+//   -: writes to stdout.
 export async function extractThumbnail(
   sourceFile: AbsolutePath,
   time: number,
@@ -99,9 +110,8 @@ export async function extractThumbnail(
   return new Uint8Array(outcome.stdout)
 }
 
-// A clip id sent by the renderer, or null unless it looks like one. Only used
-// as a key for thumbnail requests, so the check just keeps it short and plain.
-// Main's only way to make a ClipId.
+// A clip id sent by the renderer, or null unless it looks like one. Main's
+// only way to make a ClipId.
 export function parseClipId(value: unknown): ClipId | null {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? (value as ClipId) : null
 }
@@ -176,8 +186,7 @@ export function cancelThumbnail(windowId: number, clipId: ClipId): void {
   thumbnailRequests.get(windowId)?.get(clipId)?.abort()
 }
 
-// Stops every request from the window, for when it reloads or closes: the
-// page that asked is gone, so nothing would use the results
+// Stops every request from the window, for when it reloads or closes
 export function cancelWindowThumbnails(windowId: number): void {
   for (const controller of thumbnailRequests.get(windowId)?.values() ?? []) controller.abort()
 }
@@ -189,7 +198,7 @@ export function closeThumbnailQueue(): void {
   thumbnailQueue.close()
 }
 
-// For tests only: the queue is module state
+// For tests only
 export function resetThumbnailQueue(): void {
   thumbnailQueue = limitConcurrency(THUMBNAIL_CONCURRENCY)
   thumbnailRequests.clear()

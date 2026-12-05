@@ -9,8 +9,10 @@ import { toAbsolutePath } from './paths'
 
 // What to send for a request's Range header
 export type ByteRange =
-  | { kind: 'whole' } // no Range header, or one we ignore
-  | { kind: 'partial'; start: number; end: number } // inclusive, end < size
+  // No Range header, or one we ignore
+  | { kind: 'whole' }
+  // Inclusive, end < size
+  | { kind: 'partial'; start: number; end: number }
   | { kind: 'unsatisfiable' }
 
 // Understands a single `bytes=` range: `a-b`, `a-` (to the end) or `-n` (the
@@ -69,7 +71,8 @@ export async function handleMediaRequest(request: Request): Promise<Response> {
     try {
       decoded = decodeURIComponent(segment)
     } catch {
-      return status(404) // a malformed % escape
+      // A malformed % escape
+      return status(404)
     }
 
     // Checked on the normalized path, so `..` segments are resolved first

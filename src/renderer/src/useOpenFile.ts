@@ -28,11 +28,11 @@ export function useOpenFile(): OpenFile {
     try {
       path = await window.api.openFile()
     } catch (e) {
-      // Only an IPC failure lands here
       console.error('open dialog failed', e)
       return
     }
-    if (path === null) return // cancelled
+    // Cancelled
+    if (path === null) return
 
     const chosen = ++lastChosen.current
     const duration = await loadDuration(toMediaUrl(path))

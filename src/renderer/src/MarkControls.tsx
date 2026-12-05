@@ -4,8 +4,10 @@ import { canAddClip, canSwap, type Marks } from './marks'
 import { formatDuration, formatTimestamp } from './time'
 
 interface Props {
-  marks: Marks | null // null with no file open
-  duration: number // 0 with no file open
+  // Null with no file open
+  marks: Marks | null
+  // 0 with no file open
+  duration: number
   onMarkIn: () => void
   onMarkOut: () => void
   onSwap: () => void
@@ -16,10 +18,10 @@ const INVALID_RANGE_TOOLTIP = `Out point must be at least ${MIN_CLIP_SECONDS} se
 const OUT_OF_BOUNDS_TOOLTIP = 'In and Out must be within the video.'
 const SWAP_LABEL = 'Swap In and Out'
 
-// Disabled (no file) takes precedence over invalid (Out less than 10 ms after
-// In, or either mark outside the video), so with no file nothing is drawn in
-// the invalid style. When both checks fail, the range message is shown, since
-// fixing the order comes first.
+// Disabled (no file) takes precedence over invalid (canAddClip fails), so
+// with no file nothing is drawn in the invalid style. When isValidRange and
+// the bounds check both fail, the range message is shown, since fixing the
+// order comes first.
 // Memoized: Player re-renders every frame during playback, but these props
 // only change when the marks do.
 const MarkControls = memo(function MarkControls({

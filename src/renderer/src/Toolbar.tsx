@@ -1,6 +1,8 @@
 interface Props {
-  fileName: string | null // null with no file open
-  error: string | null // the unplayable-file message
+  // Null with no file open
+  fileName: string | null
+  // The unplayable-file message
+  error: string | null
   onOpen: () => void
 }
 

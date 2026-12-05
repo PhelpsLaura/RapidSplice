@@ -27,21 +27,29 @@ export type Thumbnail =
 // Cancel until main has stopped ffmpeg and deleted the files.
 export type ExportState =
   | { status: 'idle' }
-  | { status: 'running'; clips: NonEmpty<Clip>; progress: ExportProgress | null } // null until the first progress event
+  // Null until the first progress event
+  | { status: 'running'; clips: NonEmpty<Clip>; progress: ExportProgress | null }
   | { status: 'cancelling' }
-  | { status: 'success'; clips: NonEmpty<Clip>; outputPath: AbsolutePath } // until Dismiss or the next change to the clips
-  | ({ status: 'error' } & ExportFailure) // until Dismiss or the next export
+  // Until Dismiss or the next change to the clips
+  | { status: 'success'; clips: NonEmpty<Clip>; outputPath: AbsolutePath }
+  // Until Dismiss or the next export
+  | ({ status: 'error' } & ExportFailure)
 
 export interface EditorState {
-  ffmpeg: FfmpegCheckResult | null // null until the first check finishes
+  // Null until the first check finishes
+  ffmpeg: FfmpegCheckResult | null
   // null until the first file is opened
   player: {
     sourceFile: AbsolutePath
-    duration: number // read once by loadDuration's hidden probe <video>
-    inPoint: number // pending clip; reset to 0 on file load, kept after Add Clip
-    outPoint: number // pending clip; reset to duration on file load, kept after Add Clip
+    // Read once by loadDuration's hidden probe <video>
+    duration: number
+    // Pending clip; reset to 0 on file load, kept after Add Clip
+    inPoint: number
+    // Pending clip; reset to duration on file load, kept after Add Clip
+    outPoint: number
   } | null
-  clips: Clip[] // order = export order
+  // Order = export order
+  clips: Clip[]
   // Exactly one entry per clip, added with it and removed with it
   thumbnails: Record<ClipId, Thumbnail>
   export: ExportState
@@ -51,17 +59,15 @@ export interface EditorState {
 export type Direction = -1 | 1
 
 interface Actions {
-  // Resolves once the check has finished
   runFfmpegCheck: () => Promise<void>
   // Replaces the file in the player and resets In/Out. Clips keep their own
   // sourceFile.
   loadFile: (sourceFile: AbsolutePath, duration: number) => void
-  // Stores the time as given: In >= Out, or Out less than 10 ms after In, is a
-  // legitimate state, shown as invalid
+  // Stores the time as given; a range isValidRange rejects is a legitimate
+  // state, shown as invalid
   setInPoint: (time: number) => void
   setOutPoint: (time: number) => void
-  // Exchanges In and Out when that gives a valid range (In at least 10 ms
-  // after Out)
+  // Exchanges In and Out when canSwap allows it
   swapMarks: () => void
   // addClip, moveClip and removeClip each dismiss a success state when they
   // change the clips, since it no longer describes the list on screen.
@@ -111,14 +117,11 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     set({ thumbnails: { ...thumbnails, [id]: thumbnail } })
   }
 
-  // The `try` also catches a synchronous throw (e.g. requestThumbnail missing from
-  // window.api), so every failure settles the entry as `failed`
   const requestThumbnail = async (clip: Clip): Promise<void> => {
     try {
       const bytes = await window.api.requestThumbnail(clip.id, clip.sourceFile, clip.startTime)
       settleThumbnail(clip.id, bytes)
     } catch (e) {
-      // Only an IPC failure lands here
       console.error('thumbnail request failed', e)
       settleThumbnail(clip.id, null)
     }
@@ -143,7 +146,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
     return current.status === 'success' ? { status: 'idle' } : current
   }
 
-  // For calls nothing waits on. The `try` also catches a synchronous throw.
+  // For calls nothing waits on.
   const callWithoutWaiting = async (what: string, call: () => Promise<void>): Promise<void> => {
     try {
       await call()
@@ -184,7 +187,6 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
   }
 
   const lostContact = (what: string, e: unknown): void => {
-    // Only an IPC failure lands here
     console.error(`${what} failed`, e)
     set({
       export: {
@@ -213,7 +215,7 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
           set({ ffmpeg: result })
         }
       } catch (e) {
-        // Only an IPC failure lands here; the last result is kept
+        // The last result is kept
         console.error('ffmpeg check failed', e)
       }
     },
@@ -273,7 +275,6 @@ export const useStore = create<EditorState & Actions>()((set, get) => {
       const { clips, thumbnails } = get()
       if (!clips.some((c) => c.id === id)) return
       const thumbnail = thumbnails[id]
-      // A copy, so zustand sees a new object
       const rest = { ...thumbnails }
       delete rest[id]
       set({

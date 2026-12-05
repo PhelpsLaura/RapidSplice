@@ -18,8 +18,6 @@ interface Props {
   onRemove: (id: ClipId) => void
 }
 
-// `←` is disabled on the first card and `→` on the last, rather than hidden,
-// so every card keeps the same shape.
 const ClipCard = memo(function ClipCard({
   clip,
   thumbnail,

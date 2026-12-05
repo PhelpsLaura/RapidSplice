@@ -28,7 +28,6 @@ export const PROBE_TIMEOUT_MS = 30_000
 // More clips than anyone would mark by hand; keeps a bad request small
 export const MAX_CLIPS = 1000
 
-// Shown when an `fs` call fails unexpectedly (e.g. writing the join's list file)
 const UNEXPECTED_REASON = 'Something went wrong during the export.'
 
 function exportError(
@@ -41,7 +40,7 @@ function exportError(
 
 const CANCELLED: ExportResult = { kind: 'cancelled' }
 
-// ─── Argument check ───────────────────────────────────────────────────────
+// Argument Check
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -82,7 +81,7 @@ export function parseExportJob(args: unknown[]): ExportJob | null {
   return { clips: nonEmptyClips, outputPath: output }
 }
 
-// ─── Output-is-a-source guard ─────────────────────────────────────────────
+// Output-Is-a-Source Guard
 
 // The output's real path. It may not exist yet, so its folder is resolved
 // instead and the name put back.
@@ -90,12 +89,11 @@ async function realOutputPath(path: AbsolutePath): Promise<string> {
   try {
     return await realpath(path)
   } catch {
-    // Doesn't exist (or can't be read): try the folder
-  }
-  try {
-    return join(await realpath(dirname(path)), basename(path))
-  } catch {
-    return path
+    try {
+      return join(await realpath(dirname(path)), basename(path))
+    } catch {
+      return path
+    }
   }
 }
 
@@ -129,7 +127,7 @@ export async function findSourceAtOutput(
   return null
 }
 
-// ─── Format check ─────────────────────────────────────────────────────────
+// Format Check
 
 // A missing field, or one of the wrong type, is 'unknown'
 export interface SourceFormat {
@@ -140,7 +138,8 @@ export interface SourceFormat {
     pixelFormat: string
     frameRate: string
   }
-  audio: { codec: string; sampleRate: string; channels: string }[] // every audio stream, in order
+  // Every audio stream, in order
+  audio: { codec: string; sampleRate: string; channels: string }[]
 }
 
 const UNKNOWN = 'unknown'
@@ -189,6 +188,11 @@ export function parseProbeOutput(stdout: string): SourceFormat | 'invalid' | 'no
   }
 }
 
+// -v error: writes only errors to stderr.
+// -show_entries stream=…: reports only these fields of each stream, the ones
+//   SourceFormat reads.
+// -of json: writes the report as JSON.
+// <path>: the input.
 export function probeArgs(path: AbsolutePath): string[] {
   return [
     '-v',
@@ -311,13 +315,23 @@ export function compareFormats(formats: Map<AbsolutePath, SourceFormat>): string
 const MISMATCH_REASON =
   "Source files use different formats and can't be joined without re-encoding."
 
-// ─── Cutting and joining ──────────────────────────────────────────────────
+// Cutting and Joining
 
-// `-ss` before `-i` seeks the input to the keyframe at or before the time.
-// -avoid_negative_ts make_zero starts each cut at timestamp 0, so the join's
-// timestamps don't jump. The first video stream and every audio stream are
-// kept; subtitle, data and timecode streams often can't be stream-copied
-// into another container.
+// -nostdin: never reads stdin for interactive commands.
+// -loglevel error: writes only errors to stderr.
+// -ss <start> before -i: seeks the input to the keyframe at or before the
+//   clip's start.
+// -i <sourceFile>: the input.
+// -t <duration>: stops writing after the clip's length.
+// -map 0:v:0: keeps the input's first video stream.
+// -map 0:a?: keeps every audio stream; the `?` lets a source with no audio
+//   through. Subtitle, data and timecode streams are left out, since they
+//   often can't be stream-copied into another container.
+// -c copy: copies the streams without re-encoding.
+// -avoid_negative_ts make_zero: starts each cut at timestamp 0, so the join's
+//   timestamps don't jump.
+// -y: overwrites an existing file at the output path.
+// <outPath>: the output; its extension picks the container.
 export function cutArgs(clip: Clip, outPath: string): string[] {
   return [
     '-nostdin',
@@ -342,8 +356,14 @@ export function cutArgs(clip: Clip, outPath: string): string[] {
   ]
 }
 
-// -safe 0 allows the list's absolute paths. -map 0 keeps every stream the
-// cuts kept.
+// -nostdin, -loglevel error: as in cutArgs.
+// -f concat: reads the input with the concat demuxer, which plays the list's
+//   files one after another as a single input.
+// -safe 0: allows the list's absolute paths.
+// -i <listPath>: the list file, in concatList's format.
+// -map 0: keeps every stream the cuts kept.
+// -c copy, -y: as in cutArgs.
+// <outPath>: the output; its extension picks the container.
 export function joinArgs(listPath: string, outPath: string): string[] {
   return [
     '-nostdin',
@@ -386,7 +406,7 @@ export function partialPathFor(outputPath: AbsolutePath): string {
   return join(dirname(outputPath), `.${name}.${random}.rapidsplice-partial${extension}`)
 }
 
-// ─── Outcomes ─────────────────────────────────────────────────────────────
+// Outcomes
 
 function stderrDetail(stderr: string): string | null {
   const lines = stderr.replace(/\r\n/g, '\n').split('\n')
@@ -418,7 +438,7 @@ function outcomeDetail(program: 'ffmpeg' | 'ffprobe', outcome: ProcessOutcome): 
   }
 }
 
-// ─── The export runner ────────────────────────────────────────────────────
+// The Export Runner
 
 // The files an export has created so far, so the quit path can delete them
 // without waiting for the runner
@@ -430,7 +450,8 @@ export interface ExportFiles {
 export interface RunExportOptions {
   signal: AbortSignal
   onProgress: (progress: ExportProgress) => void
-  files?: ExportFiles // filled in as the files are created
+  // Filled in as the files are created
+  files?: ExportFiles
 }
 
 async function deleteQuietly(path: string | null): Promise<void> {
@@ -451,8 +472,7 @@ export async function runExport(job: ExportJob, options: RunExportOptions): Prom
   const files = options.files ?? { tempDir: null, partialPath: null }
   const { signal } = options
 
-  // Cancel is a choice, not a failure, so nothing is kept. Called only after
-  // the running process's `done` has settled.
+  // Called only after the running process's `done` has settled
   const cancel = async (): Promise<ExportResult> => {
     await deleteQuietly(files.partialPath)
     await deleteQuietly(files.tempDir)
@@ -562,7 +582,7 @@ async function runSteps(
   return { kind: 'success', outputPath }
 }
 
-// ─── One export at a time ─────────────────────────────────────────────────
+// One Export at a Time
 
 interface RunningExport {
   controller: AbortController
@@ -630,7 +650,7 @@ export function deleteExportFilesSync(): void {
   }
 }
 
-// For tests only: the running export is module state
+// For tests only
 export function resetExports(): void {
   current = null
   closed = false

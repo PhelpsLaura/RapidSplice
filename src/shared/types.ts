@@ -1,6 +1,4 @@
-// A clip's id. Branded so it can't be mixed up with other strings, like a
-// file path. Created with `newClipId` in the renderer, and `parseClipId` for
-// ids main receives.
+// Created with `newClipId` in the renderer and `parseClipId` in main.
 export type ClipId = string & { readonly __brand: 'ClipId' }
 
 // An absolute file path, created with `toAbsolutePath` in `src/main/paths.ts`.
@@ -9,28 +7,27 @@ export type ClipId = string & { readonly __brand: 'ClipId' }
 // `unknown` and validates it before it becomes an AbsolutePath.
 export type AbsolutePath = string & { readonly __brand: 'AbsolutePath' }
 
-// A clip thumbnail's JPEG file, as raw bytes. Shown in the renderer through a
-// Blob URL.
 export type JpegBytes = Uint8Array<ArrayBuffer>
 
 // A single trimmed segment from a source file
 export interface Clip {
-  id: ClipId // nanoid, stable across reorders; keys the thumbnail map
+  // nanoid, stable across reorders; keys the thumbnail map
+  id: ClipId
   sourceFile: AbsolutePath
-  startTime: number // seconds from start of source
-  endTime: number // seconds from start of source
+  // Seconds from start of source
+  startTime: number
+  // Seconds from start of source
+  endTime: number
 }
 
 // Result of the startup check — reported separately so the error can name what's missing
 export interface FfmpegCheckResult {
-  ffmpeg: { found: true; version: string } | { found: false } // version from `ffmpeg -version`
+  ffmpeg: { found: true; version: string } | { found: false }
   ffprobe: boolean
 }
 
-// An array with at least one element
 export type NonEmpty<T> = [T, ...T[]]
 
-// A copy of `items` as a NonEmpty, or null when it's empty
 export function nonEmpty<T>(items: T[]): NonEmpty<T> | null {
   if (items.length === 0) return null
   // The length check is what makes the cast hold; the type checker can't
@@ -39,15 +36,18 @@ export function nonEmpty<T>(items: T[]): NonEmpty<T> | null {
 }
 
 export interface ExportJob {
-  clips: NonEmpty<Clip> // snapshot at time of export; order = export order
-  outputPath: AbsolutePath // chosen in the save dialog
+  // Snapshot at time of export; order = export order
+  clips: NonEmpty<Clip>
+  // Chosen in the save dialog
+  outputPath: AbsolutePath
 }
 
 // Pushed from main while an export runs. Only in-progress statuses —
 // completion, failure, and cancellation arrive via ExportResult.
 export type ExportProgress =
-  | { status: 'checking-formats' } // ffprobe format check
-  | { status: 'cutting-clips'; clipIndex: number } // 0-based index into job.clips
+  | { status: 'checking-formats' }
+  // 0-based index into job.clips
+  | { status: 'cutting-clips'; clipIndex: number }
   | { status: 'joining-clips' }
 
 // `reason` is one line. `detail` may be several (the mismatched properties,
@@ -64,11 +64,10 @@ export type ExportResult =
   | { kind: 'cancelled' }
   | ({ kind: 'error' } & ExportFailure)
 
-// Shape of `window.api`, exposed by the preload
+// Shape of `window.api`, exposed by the preload. Each method reports failure
+// in its result, so a rejected promise means the call itself failed.
 export interface ElectronAPI {
   openFile: () => Promise<AbsolutePath | null>
-  // Opens in `sourceFile`'s folder, named after it, when it's a file the user
-  // opened; otherwise with no default
   saveFile: (sourceFile: AbsolutePath) => Promise<AbsolutePath | null>
   checkFfmpeg: () => Promise<FfmpegCheckResult>
   // `clipId` names the request, so cancelThumbnail can stop it
@@ -82,8 +81,8 @@ export interface ElectronAPI {
   cancelThumbnail: (clipId: ClipId) => Promise<void>
   exportVideo: (job: ExportJob) => Promise<ExportResult>
   cancelExport: () => Promise<void>
-  onExportProgress: (listener: (progress: ExportProgress) => void) => () => void // returns unsub fn
+  onExportProgress: (listener: (progress: ExportProgress) => void) => () => void
   // Only for a file exported this session
   showInFolder: (path: AbsolutePath) => Promise<void>
-  platform: NodeJS.Platform // 'darwin' | 'win32' | 'linux' … — used only for labels like "Show in Finder"
+  platform: NodeJS.Platform
 }

@@ -24,20 +24,24 @@ function isWebUrl(url: string): boolean {
   return protocol === 'http:' || protocol === 'https:'
 }
 
+const WINDOW_WIDTH_PX = 900
+const WINDOW_HEIGHT_PX = 760
+
+// Below this the layout can't fit: the clip row keeps its height, so the
+// player's controls would spill over it, and the controls row doesn't
+// wrap. Everything but the video takes ~440px of height with a clip card
+// in the row and the export bar idle, so 700 leaves the video ~260px
+// (~150px while the export bar shows an error with a full detail box);
+// the controls row needs ~700px of width, plus a margin.
+const MIN_WINDOW_WIDTH_PX = 760
+const MIN_WINDOW_HEIGHT_PX = 700
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 760,
-    // Below this the layout can't fit: the clip row keeps its height, so the
-    // player's controls would spill over it, and the controls row doesn't
-    // wrap. Everything but the video takes ~440px of height with a clip card
-    // in the row and the export bar idle, so 700 leaves the video ~260px
-    // (~150px while the export bar shows an error with a full detail box);
-    // the controls row needs ~700px of width, plus a margin.
-    minWidth: 760,
-    minHeight: 700,
-    // Sizes are of the page, not the frame, so the minimum holds whatever
-    // the title bar's height on each OS
+    width: WINDOW_WIDTH_PX,
+    height: WINDOW_HEIGHT_PX,
+    minWidth: MIN_WINDOW_WIDTH_PX,
+    minHeight: MIN_WINDOW_HEIGHT_PX,
     useContentSize: true,
     show: false,
     autoHideMenuBar: true,
@@ -77,9 +81,7 @@ function createWindow(): void {
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.rapidsplice.app')
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  // F12 toggles DevTools in development; Cmd/Ctrl+R is ignored in production
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
@@ -92,15 +94,10 @@ app.whenReady().then(() => {
   createWindow()
 
   app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()

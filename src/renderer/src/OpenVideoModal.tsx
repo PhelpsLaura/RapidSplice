@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 
 interface Props {
   onOpen: () => void
-  error: string | null // the unplayable-file message
+  // The unplayable-file message
+  error: string | null
 }
 
 function OpenVideoModal({ onOpen, error }: Props): React.JSX.Element {

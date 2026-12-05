@@ -7,10 +7,14 @@ import { formatTimestamp } from './time'
 import { usePlaybackShortcuts } from './usePlaybackShortcuts'
 
 interface Props {
-  sourceFile: AbsolutePath | null // null with no file open
-  duration: number // 0 with no file open
-  shortcutsEnabled: boolean // false while a startup modal is shown
-  marks: Marks | null // null with no file open
+  // Null with no file open
+  sourceFile: AbsolutePath | null
+  // 0 with no file open
+  duration: number
+  // False while a startup modal is shown
+  shortcutsEnabled: boolean
+  // Null with no file open
+  marks: Marks | null
   onSetIn: (time: number) => void
   onSetOut: (time: number) => void
   onSwap: () => void
@@ -108,7 +112,6 @@ function Player({
     endScrub.current = detach
   }
 
-  // Every scrubber layer is placed by a percentage of the duration
   const percent = (time: number): string =>
     `${duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0}%`
   const layerPositions: React.CSSProperties = {
@@ -139,9 +142,7 @@ function Player({
         onTimeUpdate={syncTime}
         onLoadedMetadata={syncTime}
       />
-      {/* The track, fill and region box are drawn under the range input,
-          whose own track is transparent, so the playhead (its thumb) sits on
-          top of the region. See .scrubber-layers in main.css. */}
+      {/* The track, fill and region box: see Scrubber in main.css */}
       <div className="scrubber-wrap">
         <div className="scrubber-layers" style={layerPositions}>
           <div className="scrubber-track" />
@@ -192,8 +193,8 @@ interface RegionBoxProps {
 
 // The box spans --region-start to --region-end, min(In, Out) to max(In, Out).
 // Each label sits at its own point, so when In > Out the In label is on the
-// right. Memoized, like MarkControls: Player re-renders
-// every frame during playback, but the marks don't change.
+// right. Memoized, like MarkControls: Player re-renders every frame during
+// playback, but the marks don't change.
 const RegionBox = memo(function RegionBox({
   marks: { inPoint, outPoint },
   duration

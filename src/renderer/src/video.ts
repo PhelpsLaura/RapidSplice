@@ -1,8 +1,8 @@
 // Whether Chromium can play `url`, and how long it is. Resolves with the
 // duration, or null when the file can't be played or has no usable duration
 // (live streams, some WebM files), since the scrubber and Out point need one.
-// Probing in a detached element keeps a failed open from
-// disturbing the player's own <video>.
+// Probing in a detached element keeps a failed open from disturbing the
+// player's own <video>.
 export function loadDuration(url: string): Promise<number | null> {
   return new Promise((resolve) => {
     const video = document.createElement('video')

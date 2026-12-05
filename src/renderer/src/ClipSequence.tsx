@@ -27,8 +27,8 @@ function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const previousLength = useRef(clips.length)
 
-  // Scrolls only when an add grows the list. `nearest`
-  // on both axes scrolls the row just enough and leaves the page alone.
+  // Scrolls only when an add grows the list. `nearest` on both axes scrolls the
+  // row just enough and leaves the page alone.
   useEffect(() => {
     if (clips.length > previousLength.current) {
       const cards = scrollRef.current?.querySelectorAll('.clip-card')
@@ -44,12 +44,12 @@ function ClipSequence({ clips, onMove, onRemove }: Props): React.JSX.Element {
         <span className="sequence-count">{summary(clips)}</span>
       </div>
       <div className="sequence-scroll" ref={scrollRef}>
+        {/* The store adds an entry with every clip; `LOADING` covers the type,
+            which allows a missing key */}
         {clips.map((clip, i) => (
           <ClipCard
             key={clip.id}
             clip={clip}
-            // The store adds an entry with every clip; `LOADING` covers the
-            // type, which allows a missing key
             thumbnail={thumbnails[clip.id] ?? LOADING}
             isFirst={i === 0}
             isLast={i === clips.length - 1}

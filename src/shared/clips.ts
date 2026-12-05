@@ -16,7 +16,6 @@ export function isValidRange(inPoint: number, outPoint: number): boolean {
   return outPoint - inPoint >= MIN_CLIP_SECONDS - EPSILON
 }
 
-// A clip's length in seconds
 export function clipDuration(clip: Clip): number {
   return clip.endTime - clip.startTime
 }

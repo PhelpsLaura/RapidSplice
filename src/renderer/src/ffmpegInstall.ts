@@ -1,11 +1,11 @@
 export interface InstallInstructions {
-  label: string // "Install on <label>"
+  // "Install on <label>"
+  label: string
   command: string
   note: string | null
 }
 
-// How to install ffmpeg on each platform, or null where there are no
-// instructions. ffmpeg ships ffprobe in the same package on all three.
+// ffmpeg ships ffprobe in the same package on all three.
 export function installInstructions(platform: NodeJS.Platform): InstallInstructions | null {
   switch (platform) {
     case 'darwin':

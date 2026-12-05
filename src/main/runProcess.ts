@@ -37,14 +37,19 @@ export type ProcessOutcome =
       stdout: Buffer
       stderr: string
     }
-  | { kind: 'failed-to-start'; error: NodeJS.ErrnoException } // e.g. ENOENT when the binary isn't on PATH
-  | { kind: 'output-too-large' } // stdout passed STDOUT_MAX_BYTES
-  | { kind: 'output-error'; error: Error } // reading stdout or stderr failed
-  | { kind: 'timed-out' } // ran past options.timeoutMs
-  | { kind: 'cancelled' } // kill() was called or options.signal aborted
-  | { kind: 'kill-failed' } // killed, but still hadn't exited KILL_DEADLINE_MS later
+  // E.g. ENOENT when the binary isn't on PATH
+  | { kind: 'failed-to-start'; error: NodeJS.ErrnoException }
+  // stdout passed STDOUT_MAX_BYTES
+  | { kind: 'output-too-large' }
+  // Reading stdout or stderr failed
+  | { kind: 'output-error'; error: Error }
+  // Ran past options.timeoutMs
+  | { kind: 'timed-out' }
+  // kill() was called or options.signal aborted
+  | { kind: 'cancelled' }
+  // Killed, but still hadn't exited KILL_DEADLINE_MS later
+  | { kind: 'kill-failed' }
 
-// Whether the process exited with code 0
 export function succeeded(
   outcome: ProcessOutcome
 ): outcome is Extract<ProcessOutcome, { kind: 'exited' }> {
@@ -73,10 +78,12 @@ export interface RunningProcess {
 // grace while draining.
 type ProcessStatus =
   | { status: 'running' }
-  | { status: 'stopping'; outcome: StopOutcome } // killed; waiting for `exit`
+  // Killed; waiting for `exit`
+  | { status: 'stopping'; outcome: StopOutcome }
   // Exited; waiting for `close`. `outcome` is null when it ended on its own.
   | { status: 'draining'; outcome: StopOutcome | null }
-  | { status: 'settled' } // `done` has resolved; the process may still run (`kill-failed`)
+  // `done` has resolved; the process may still run (`kill-failed`)
+  | { status: 'settled' }
 
 // Kills one process tree synchronously, for the quit sweep
 type SyncKill = () => void
@@ -114,7 +121,6 @@ function taskkillArgs(pid: number): string[] {
   return ['/PID', String(pid), '/T', '/F']
 }
 
-// The options both taskkill calls use
 const TASKKILL_OPTIONS = {
   shell: false,
   windowsHide: true,
@@ -122,9 +128,9 @@ const TASKKILL_OPTIONS = {
   timeout: TASKKILL_TIMEOUT_MS
 } as const
 
-// On Windows, /T ends the process and everything it started. It finds them
-// through their parent's pid, so it must run while the process is alive.
-// `fallback` runs at most once, and only if taskkill may not have worked.
+// /T finds what the process started through their parent's pid, so taskkill
+// must run while the process is alive. `fallback` runs at most once, and only
+// if taskkill may not have worked.
 function taskkill(pid: number, fallback: () => void): void {
   let fellBack = false
   const fallBackOnce = (): void => {
@@ -162,12 +168,13 @@ export function runProcess(
 ): RunningProcess {
   let spawned
   try {
+    // Its own process group, so it can be killed with everything it starts.
+    // On Windows detached opens a console, so taskkill /T is used there.
+    const detached = !IS_WINDOWS
     spawned = spawn(command, args, {
       shell: false,
       windowsHide: true,
-      // Its own process group, so it can be killed with everything it starts.
-      // On Windows detached opens a console, so taskkill /T is used there.
-      detached: !IS_WINDOWS,
+      detached,
       stdio: ['ignore', 'pipe', 'pipe']
     })
   } catch (e) {
@@ -278,8 +285,12 @@ export function runProcess(
 
   // The quit sweep. A registered process hasn't exited, so the kill is safe.
   const killNow: SyncKill = () => {
-    if (current.status === 'running') stop({ kind: 'cancelled' }, killTreeSync)
-    else killTreeSync() // stopping, or settled as `kill-failed`: try again
+    if (current.status === 'running') {
+      stop({ kind: 'cancelled' }, killTreeSync)
+    } else {
+      // Stopping, or settled as `kill-failed`: try again
+      killTreeSync()
+    }
   }
   running.add(killNow)
 
@@ -294,13 +305,11 @@ export function runProcess(
     }
     stdoutChunks.push(chunk)
   })
-  // setEncoding decodes with a StringDecoder, so a multi-byte character split
-  // across two chunks comes through whole
   child.stderr.setEncoding('utf8')
   child.stderr.on('data', (chunk: string) => {
     stderr += chunk
-    // Trim only once it reaches twice the cap, so a long export doesn't copy
-    // 64K of text on every progress line
+    // Trim only once it reaches twice the cap, so a long export doesn't copy the
+    // whole tail on every progress line
     if (stderr.length > STDERR_TAIL_CHARS * 2) stderr = stderr.slice(-STDERR_TAIL_CHARS)
   })
 
@@ -317,7 +326,8 @@ export function runProcess(
   child.on('exit', (code, exitSignal) => {
     exit = { code, signal: exitSignal }
     running.delete(killNow)
-    if (current.status !== 'running' && current.status !== 'stopping') return // settled: `kill-failed`
+    // Settled: `kill-failed`
+    if (current.status !== 'running' && current.status !== 'stopping') return
     // `close` waits for the pipes, which anything the process started may
     // still hold. Past the grace, settle with what we have.
     const outcome = current.status === 'stopping' ? current.outcome : null
@@ -332,8 +342,6 @@ export function runProcess(
       }
     )
   })
-  // `close`, not `exit`: it fires after stdout and stderr have ended, so no
-  // output is lost
   child.on('close', (code, closeSignal) => {
     exit ??= { code, signal: closeSignal }
     running.delete(killNow)

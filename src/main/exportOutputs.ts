@@ -1,8 +1,7 @@
 import type { AbsolutePath } from '../shared/types'
 
-// Output paths the user has chosen in the save dialog. `ffmpeg:export-video` writes
-// only to these.
-// Compared as exact strings, as in `openedFiles.ts`.
+// Output paths the user has chosen in the save dialog. `ffmpeg:export-video`
+// writes only to these. Compared as exact strings, as in `openedFiles.ts`.
 const exportToPaths = new Set<AbsolutePath>()
 
 // Files this session has exported. `shell:show-in-folder` reveals only these.

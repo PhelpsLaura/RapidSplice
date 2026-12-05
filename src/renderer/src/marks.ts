@@ -6,10 +6,8 @@ export interface Marks {
   outPoint: number
 }
 
-// Whether In and Out each lie within the video, 0 to `duration`. A mark
-// exactly at either edge (allowing for float error) is in bounds. Each mark
-// is checked against both edges, so the result is correct whichever order
-// In and Out are in; isValidRange checks the order.
+// Whether In and Out each lie within the video, 0 to `duration`.
+// isValidRange checks the order.
 export function isWithinBounds(inPoint: number, outPoint: number, duration: number): boolean {
   const inBounds = (t: number): boolean => t >= -EPSILON && t <= duration + EPSILON
   return inBounds(inPoint) && inBounds(outPoint)
